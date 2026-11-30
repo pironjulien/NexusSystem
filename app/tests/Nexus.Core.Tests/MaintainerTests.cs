@@ -34,6 +34,8 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override IReadOnlyList<string> FindAiApps() => Found;
     public override string? InstalledVersion(MaintenanceProduct product) => Installed.GetValueOrDefault(product.Key);
     public override string InstallationSource(MaintenanceProduct product) => Sources.GetValueOrDefault(product.Key, "unknown");
+    public Dictionary<string, string> Missing = [];
+    public override string? MissingEngine(MaintenanceProduct product) => Missing.GetValueOrDefault(product.Key);
 
     public override Task<string> LatestTagAsync(string repository, CancellationToken cancel)
     {
@@ -444,6 +446,84 @@ public class MaintainerTests
         Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Equal("disabled", Status(profile).GetProperty("state").GetString());
         Assert.Equal(downloads, services.Downloads.Count);
+    }
+
+    // 2026-11-30: Microsoft Defender quarantined NexusRelay's engine after its installation. The installed version is
+    // the engine the product's own record names, never a newer folder a failed installation left behind, and an engine
+    // that is gone is a failure in the receipt, not a product silently dropped from it.
+    [Fact]
+    public async Task TheInstalledEngineIsTheOneTheProductRecordsAndAMissingOneIsSaid()
+    {
+        using var profile = new FakeProfile();
+        var real = new MaintenanceServices(profile.Folders);
+        var relay = MaintenanceProduct.All.Single(p => p.Key == "relay");
+        var android = MaintenanceProduct.All.Single(p => p.Key == "android");
+        // A versioned executable to stand for the engines: this test process's own file.
+        var sample = Environment.ProcessPath!;
+        var version = System.Text.RegularExpressions.Regex.Match(System.Diagnostics.FileVersionInfo.GetVersionInfo(sample).ProductVersion ?? "", @"^\d+\.\d+\.\d+").Value;
+        Assert.NotEqual("", version);
+        string Engine(string relative)
+        {
+            var path = Path.Combine(profile.Root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Copy(sample, path);
+            return path;
+        }
+
+        // No record (an engine older than engine.txt): the unpacked engine, as before.
+        var leftover = Engine(@"AppData\Local\NexusRelay\versions\00000000000000bb\NexusRelay.exe");
+        Assert.Equal(version, real.InstalledVersion(relay));
+        Assert.Null(real.MissingEngine(relay));
+        // The record names an engine that is gone (quarantined): no installed version, whatever else is unpacked.
+        var recorded = Path.Combine(profile.Root, @"AppData\Local\NexusRelay\versions\00000000000000aa\NexusRelay.exe");
+        profile.Write(@".nexus\nexus-relay\engine.txt", "1.18.1|AppData\\Local\\NexusRelay\\versions\\00000000000000aa\\NexusRelay.exe\r\n");
+        Assert.True(File.Exists(leftover));
+        Assert.Null(real.InstalledVersion(relay));
+        Assert.Equal(recorded, real.MissingEngine(relay));
+        // The recorded engine is there: its own version.
+        Engine(@"AppData\Local\NexusRelay\versions\00000000000000aa\NexusRelay.exe");
+        Assert.Equal(version, real.InstalledVersion(relay));
+        Assert.Null(real.MissingEngine(relay));
+        // NexusAndroid's record is the path alone, relative to its own folder.
+        profile.Write(@".nexus\nexus-android\engine.txt", "releases\\1.0.0\\NexusAndroid.exe\r\n");
+        Assert.Null(real.InstalledVersion(android));
+        Assert.Equal(Path.Combine(profile.Root, @".nexus\nexus-android\releases\1.0.0\NexusAndroid.exe"), real.MissingEngine(android));
+        Engine(@".nexus\nexus-android\releases\1.0.0\NexusAndroid.exe");
+        Assert.Equal(version, real.InstalledVersion(android));
+
+        // The cycle: a product whose recorded engine is gone has a failed row naming the file.
+        var services = new FakeServices(profile.Folders) { Found = [] };
+        services.Installed.Clear();
+        services.Missing["relay"] = recorded;
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var row = Row(profile);
+        Assert.Equal("relay", row.GetProperty("key").GetString());
+        Assert.Equal("failed", row.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("installedVersion").ValueKind);
+        Assert.Contains(recorded, row.GetProperty("message").GetString());
+        Assert.Equal(0, services.Installs);
+    }
+
+    // 2026-11-30: the receipt's only message was "UnauthorizedAccess_IODenied_NoPathName". A file that cannot be
+    // replaced is named, and a failure that is not the engine's own refusal carries its kind.
+    [Fact]
+    public void AFailureNamesItsFileAndItsKind()
+    {
+        using var profile = new FakeProfile();
+        var destination = profile.Write("status.json", "old");
+        var temporary = profile.Write("status.json.tmp", "new");
+        using (new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var refused = Assert.Throws<IOException>(() => MaintenanceServices.Replace(temporary, destination));
+            Assert.Contains(destination, refused.Message);
+            Assert.StartsWith("IOException: Cannot replace", MaintenanceServices.Describe(refused));
+        }
+        MaintenanceServices.Replace(temporary, destination);
+        Assert.Equal("new", File.ReadAllText(destination));
+        Assert.False(File.Exists(temporary));
+        Assert.Equal("refused as written", MaintenanceServices.Describe(new InvalidOperationException("refused as written")));
+        Assert.Equal("UnauthorizedAccessException: UnauthorizedAccess_IODenied_NoPathName",
+            MaintenanceServices.Describe(new UnauthorizedAccessException("UnauthorizedAccess_IODenied_NoPathName")));
     }
 
     [Fact]

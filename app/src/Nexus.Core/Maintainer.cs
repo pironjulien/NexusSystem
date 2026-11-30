@@ -99,7 +99,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             {
                 state.State = "failed";
                 state.Retryable = true;
-                state.Message = error.Message;
+                state.Message = MaintenanceServices.Describe(error);
             }
         }
         finally
@@ -150,7 +150,21 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 // exists, its published installer, unattended (NEXUS_PACK), replaces the engine and refreshes the AI
                 // connections it owns.
                 var installedOnly = services.InstalledVersion(product);
-                if (installedOnly is null) continue;
+                if (installedOnly is null)
+                {
+                    // Not installed, unless the product's own record names an engine that is no longer there: said,
+                    // never dropped from the receipt as if the product had never been installed.
+                    if (services.MissingEngine(product) is { } lost)
+                    {
+                        state.Products.Add(new MaintenanceRow
+                        {
+                            Key = product.Key, State = "failed",
+                            Message = $"The installed engine is missing or unreadable: {lost}. It was removed or blocked after its installation (an antivirus quarantine does this); nothing was reinstalled. Run the product's installer once the cause is known.",
+                        });
+                        services.WriteStatus(state);
+                    }
+                    continue;
+                }
                 var simple = new MaintenanceRow { Key = product.Key, InstalledVersion = installedOnly };
                 try
                 {
@@ -171,7 +185,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
                     simple.State = "failed";
-                    simple.Message = error.Message;
+                    simple.Message = MaintenanceServices.Describe(error);
                 }
                 state.Products.Add(simple);
                 services.WriteStatus(state);
@@ -319,7 +333,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 row.State = "failed";
-                row.Message = error.Message;
+                row.Message = MaintenanceServices.Describe(error);
             }
             state.Products.Add(row);
             services.WriteStatus(state);

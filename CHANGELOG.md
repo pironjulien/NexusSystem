@@ -15,6 +15,15 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   installer), signed in to nothing, and fails when one is missing; on a PC without them the checks are skipped and
   say so.
 
+### Fixed
+- Maintenance no longer takes a folder left by a failed installation for the installed version of NexusRelay or
+  NexusAndroid: the installed engine is the one the product itself records (`engine.txt`). When that engine is gone
+  or unreadable (an antivirus quarantine, as on 2026-11-30), the status file says so and names the file, instead of
+  dropping the product from its list.
+- A maintenance failure now says what failed: a file that cannot be replaced is named (after a short wait while
+  another program reads it), and an error that is not the engine's own refusal carries its kind, where the status
+  file once held only `UnauthorizedAccess_IODenied_NoPathName`.
+
 ## [app 1.0.24.0] - 2026-11-28
 
 ### Changed

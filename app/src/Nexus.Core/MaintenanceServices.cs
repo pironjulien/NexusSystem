@@ -70,8 +70,39 @@ public partial class MaintenanceServices(UserFolders folders)
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = $"{path}.{Environment.ProcessId}.tmp";
         File.WriteAllText(temporary, state.ToJson(), new UTF8Encoding(false));
-        File.Move(temporary, path, overwrite: true);
+        Replace(temporary, path);
     }
+
+    /// <summary>
+    /// A finished temporary file takes its destination's place. Windows refuses while another process reads the
+    /// destination (the app, an AI, an antivirus) and .NET then names no file ("Access to the path is denied"): a
+    /// short wait first, then the refusal names the file it could not replace.
+    /// </summary>
+    public static void Replace(string temporary, string destination)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, destination, overwrite: true);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 5)
+                {
+                    Thread.Sleep(200);
+                    continue;
+                }
+                throw new IOException($"Cannot replace {destination} ({error.GetType().Name}: {error.Message}); another program holds it or Windows denies the write.", error);
+            }
+        }
+    }
+
+    /// <summary>A failure as the status file says it: the engine's own refusals as written, anything else with its kind
+    /// (the native engine carries the framework's messages as short keys).</summary>
+    public static string Describe(Exception error) =>
+        error is InvalidOperationException or InvalidDataException or TimeoutException ? error.Message : $"{error.GetType().Name}: {error.Message}";
 
     /// <summary>The product state the app shows (~\.nexus\status\&lt;key&gt;.json): its other fields are kept.</summary>
     public virtual void WriteProductStatus(string key, string installed, string? published)
@@ -87,7 +118,7 @@ public partial class MaintenanceServices(UserFolders folders)
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = $"{path}.{Environment.ProcessId}.tmp";
         File.WriteAllText(temporary, Serialize(record) + "\n", new UTF8Encoding(false));
-        File.Move(temporary, path, overwrite: true);
+        Replace(temporary, path);
     }
 
     static string Serialize(JsonNode node)
@@ -170,9 +201,9 @@ public partial class MaintenanceServices(UserFolders folders)
             var previous = Path.Combine(Path.GetDirectoryName(durable)!, "NexusMaintenance.previous.exe");
             try { File.Delete(previous); }
             catch (IOException) { /* still running: it is replaced next time */ }
-            File.Move(durable, previous, overwrite: true);
+            Replace(durable, previous);
         }
-        File.Move(temporary, durable, overwrite: true);
+        Replace(temporary, durable);
         return durable;
     }
 
@@ -295,7 +326,10 @@ public partial class MaintenanceServices(UserFolders folders)
                 return File.ReadLines(package).Select(line => KeypadVersion().Match(line)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
             }
         }
-        // The highest version among the engines the product's installer unpacked (the executable's own version).
+        // NexusRelay and NexusAndroid record the engine their installation ended on (engine.txt): that one alone is
+        // installed. A newer folder left by a failed installation is not, and an engine that is gone is no version.
+        if (EnginePointer(product) is { } pointed) return EngineFileVersion(pointed);
+        // Without that record (NexusFree, older engines): the highest version among the engines the installer unpacked.
         var (folder, pattern, name) = product.Key switch
         {
             "android" => (Path.Combine(Folders.Nexus, "nexus-android", "releases"), "*", "NexusAndroid.exe"),
@@ -305,10 +339,52 @@ public partial class MaintenanceServices(UserFolders folders)
         };
         if (folder is null || !Directory.Exists(folder)) return null;
         var files = pattern is null ? [Path.Combine(folder, name!)] : Directory.EnumerateDirectories(folder, pattern).Select(d => Path.Combine(d, name!));
-        return files.Where(File.Exists)
-            .Select(f => EngineVersion().Match(FileVersionInfo.GetVersionInfo(f).ProductVersion ?? ""))
-            .Where(m => m.Success).Select(m => Version.Parse(m.Groups[1].Value)).Order().LastOrDefault()?.ToString();
+        return files.Select(EngineFileVersion).OfType<string>().Select(Version.Parse).Order().LastOrDefault()?.ToString();
     }
+
+    /// <summary>The x.y.z an engine file carries, or null when it is absent, unreadable (an antivirus blocks it) or unversioned.</summary>
+    static string? EngineFileVersion(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return null;
+            using (File.OpenRead(file)) { }
+            return EngineVersion().Match(FileVersionInfo.GetVersionInfo(file).ProductVersion ?? "") is { Success: true } match ? match.Groups[1].Value : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The engine a product's own record names as installed, or null when the product keeps none:
+    /// ~\.nexus\nexus-relay\engine.txt ("version|path", the path relative to the user profile) and
+    /// ~\.nexus\nexus-android\engine.txt (the path, relative to that folder), each written at the end of a successful
+    /// installation.
+    /// </summary>
+    public string? EnginePointer(MaintenanceProduct product)
+    {
+        var (state, root) = product.Key switch
+        {
+            "relay" => (Path.Combine(Folders.Nexus, "nexus-relay"), Folders.Home),
+            "android" => (Path.Combine(Folders.Nexus, "nexus-android"), Path.Combine(Folders.Nexus, "nexus-android")),
+            _ => (null, null),
+        };
+        if (state is null) return null;
+        try
+        {
+            var line = File.ReadLines(Path.Combine(state, "engine.txt")).FirstOrDefault()?.Trim() ?? "";
+            var path = line[(line.LastIndexOf('|') + 1)..];
+            if (path.Length == 0 || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null;
+            return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root!, path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>
+    /// The engine a product's record names as installed when that file is gone or cannot be read (removed, or
+    /// quarantined by an antivirus after its installation); null when the engine is there or the product keeps no record.
+    /// </summary>
+    public virtual string? MissingEngine(MaintenanceProduct product) =>
+        EnginePointer(product) is { } pointed && EngineFileVersion(pointed) is null ? pointed : null;
 
     [GeneratedRegex("^[a-f0-9]{64}$")]
     private static partial Regex Hex64();

@@ -1,7 +1,7 @@
 # Updates
 
-NexusSystem coordinates updates of installed NexusWindows and NexusBrowser engines and their existing AI
-integrations. Publishing source code is separate from publishing a release. Only published releases are installed;
+NexusSystem coordinates updates of the installed Nexus engines (NexusWindows, NexusBrowser, NexusAndroid, NexusRelay,
+NexusKeypad, NexusFree) and their existing AI integrations. Publishing source code is separate from publishing a release. Only published releases are installed;
 development checkouts are never pulled, built or changed by maintenance.
 
 ## Development workstation
