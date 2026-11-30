@@ -8,6 +8,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-11-30
+
 ### Added
 - The release check runs the AI apps' own validators beside the catalog tests: `claude plugin validate` on the
   marketplace and on each pinned plugin, `agy plugin validate` on each product's Antigravity plugin. CI installs both
@@ -1538,7 +1540,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.1...HEAD
+[1.12.1]: https://github.com/pironjulien/NexusSystem/compare/v1.12.0...v1.12.1
 [app 1.0.24.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.0
 [1.12.0]: https://github.com/pironjulien/NexusSystem/compare/v1.11.1...v1.12.0
 [app 1.0.23.0]: https://github.com/pironjulien/NexusSystem/tree/v1.11.1
