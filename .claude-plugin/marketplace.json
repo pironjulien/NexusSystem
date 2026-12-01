@@ -126,10 +126,10 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusFree.git",
         "path": "plugin",
-        "ref": "v1.6.1"
+        "ref": "v1.6.2"
       },
       "description": "Administrator elevation and SYSTEM privileged execution without UAC friction for the Trinity (sfc, dism, services, registry, installations). Starts the native NexusFree engine installed by NexusSystem (or NexusFree's get.ps1).",
-      "version": "1.6.1",
+      "version": "1.6.2",
       "category": "productivity",
       "keywords": [
         "elevation",
