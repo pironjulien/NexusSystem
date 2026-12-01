@@ -137,6 +137,17 @@ step has no API; asking the user is the last resort.
   own `--json … --jq`: `jq` is not installed on the workstations. `gh run list --commit` takes the full SHA; a short
   SHA matches nothing. A waiting loop stops at its first command error instead of spinning on empty output (a CI wait
   ran blind on 08/11/2026 for both reasons).
+- Microsoft Defender accepts the build, checked on the PC before the stable version is promoted and pinned (a version
+  raised on `main` promotes itself: for a risky change, such as data newly embedded in an executable, push it first
+  without raising the version). A first successful start proves nothing: on 2026-11-30 NexusRelay 1.18.1 ran, was
+  installed, then was quarantined four minutes later (`Trojan:Win32/Bearfoos.A!ml`, a cloud verdict on the exact
+  file; an on-demand scan and a GitHub runner with real-time protection on both accepted it). Download the
+  development build's files with `gh release download` into a new folder (no "Internet" mark, no window), unpack
+  them, start each executable (`--version`), run the product's installation into a throwaway profile (`USERPROFILE`
+  and `LOCALAPPDATA` pointed at a temporary folder) when it has such a mode, wait at least 8 minutes, start them
+  again, then read `Get-MpThreatDetection` and check that every file is still there. After a stable release, the same
+  on the installed engine. A blocked file is fixed in the product (what changed in the executable), never by an
+  exclusion.
 - The product's CI and the release run are green (the promotion itself refuses a commit with a red, cancelled or
   missing check); the stable release lists the same `SHA256SUMS.txt` as the promoted development build.
 - `gh workflow run pack.yml -R pironjulien/NexusSystem` installs every product on a clean Windows runner with this

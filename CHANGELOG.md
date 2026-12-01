@@ -8,6 +8,24 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.25.0] - 2026-12-01
+
+### Fixed
+- A product whose engine was removed after its installation (an antivirus quarantine, for example) is now reported
+  as failed, with the missing file named, instead of being left out as if it had never been installed.
+- A failed update now says which file could not be written and why.
+
+## [1.12.2] - 2026-12-01
+
+### Fixed
+- After the maintenance engine replaces itself with a newer published one, the status file no longer says that the
+  previous run was interrupted: the outgoing engine names the one taking over (`handover`), and that hand-over is
+  one run. An engine up to 1.12.1 does not name it, so the message appears one last time when it updates.
+
+### Changed
+- `RELEASING.md` says how a build is checked against Microsoft Defender before it is promoted and pinned: its
+  executables are run again several minutes after they were installed, since a first successful start proves nothing.
+
 ## [1.12.1] - 2026-11-30
 
 ### Added
@@ -1540,7 +1558,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.1...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.2...HEAD
+[app 1.0.25.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.2
+[1.12.2]: https://github.com/pironjulien/NexusSystem/compare/v1.12.1...v1.12.2
 [1.12.1]: https://github.com/pironjulien/NexusSystem/compare/v1.12.0...v1.12.1
 [app 1.0.24.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.0
 [1.12.0]: https://github.com/pironjulien/NexusSystem/compare/v1.11.1...v1.12.0

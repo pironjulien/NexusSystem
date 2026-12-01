@@ -66,6 +66,9 @@ public sealed class MaintenanceReceipt
     public string? Catalogue { get; set; }
     public List<MaintenanceRow> Products { get; } = [];
     public string Message { get; set; } = "Checking published releases and installed routes.";
+    /// <summary>Set by an engine that replaced itself: the version of the published engine it hands this cycle to, so
+    /// that engine does not take the receipt still "checking" for an interrupted run.</summary>
+    public string? Handover { get; set; }
 
     public string ToJson()
     {
@@ -114,6 +117,7 @@ public sealed class MaintenanceReceipt
             }
             json.WriteEndArray();
             json.WriteString("message", Message);
+            if (Handover is not null) json.WriteString("handover", Handover);
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

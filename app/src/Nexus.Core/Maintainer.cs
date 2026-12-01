@@ -48,7 +48,8 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 Directory.CreateDirectory(work);
                 // This run holds the lock, so a receipt still "checking" is a run stopped before its end (the task's
                 // time limit, a sign-out, a shutdown): said as such until this run's own outcome replaces it.
-                if (previous?.Text("state") == "checking")
+                // Not when the engine this one replaced handed the cycle over (it names this version): that is one run.
+                if (previous?.Text("state") == "checking" && !(current && previous.Value.Text("handover") == services.ManagerVersion))
                     resumed = $"The previous run (started {previous.Value.Text("checked_at") ?? "at an unknown time"}) was interrupted before its end; this run resumed it.";
                 if (resumed is not null) state.Message = $"{state.Message} {resumed}";
                 services.WriteStatus(state);
@@ -89,6 +90,8 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     {
                         // The published engine takes over after this run releases the lock.
                         bootstrap = await services.InstallPublishedEngineAsync(published, work, cancel).ConfigureAwait(false);
+                        state.Handover = version;
+                        state.Message = $"The published engine {version} replaced this one and takes over this cycle.";
                     }
                 }
                 if (bootstrap is null) await MaintainProductsAsync(state, previous, work, cancel).ConfigureAwait(false);

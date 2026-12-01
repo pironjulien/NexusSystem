@@ -541,10 +541,24 @@ public class MaintainerTests
         Assert.Equal((1, 0), (services.EngineRuns, services.Installs));
         Assert.Equal(MaintenanceUpdates.ExecutablePath(profile.Folders), services.InstalledEngine);
         Assert.Equal("1.6.37", Status(profile).GetProperty("latest").GetString());
+        // The hand-over is one run: the receipt it leaves "checking" names the engine taking over, and that engine
+        // (started with --current) does not report an interrupted run (seen on 2026-12-01, 1.12.0 to 1.12.1).
+        Assert.Equal(("checking", "1.6.37"), (Status(profile).GetProperty("state").GetString(), Status(profile).GetProperty("handover").GetString()));
+        Assert.Contains("takes over this cycle", Status(profile).GetProperty("message").GetString());
+        (services.Version, services.OwnSha, services.Loaded) = ("1.6.37", new string('c', 64), "3.9.5");
+        await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("interrupted", Status(profile).GetProperty("message").GetString());
+        Assert.False(Status(profile).TryGetProperty("handover", out _));
+        // Another engine's hand-over left unfinished is still an interrupted run.
+        services.WriteStatus(new MaintenanceReceipt { Handover = "1.6.38" });
+        await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken);
+        Assert.Contains("interrupted before its end", Status(profile).GetProperty("message").GetString());
+        (services.Version, services.OwnSha, services.Loaded) = ("1.6.36", new string('a', 64), "3.9.4");
+        services.Installed["windows"] = "3.9.4";
 
         services.EngineSha = services.OwnSha;  // the engine already is the published one: it maintains the products
         Assert.Equal(2, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
-        Assert.Equal((1, 1), (services.EngineRuns, services.Installs));
+        Assert.Equal((1, 2), (services.EngineRuns, services.Installs));  // one more installer run, no engine run
     }
 
     [Fact]

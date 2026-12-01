@@ -6,6 +6,14 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.25.0] - 2026-12-01
+
+### Corrigé
+- Un produit dont le moteur a été retiré après son installation (une mise en quarantaine par un antivirus, par
+  exemple) est désormais signalé en échec, avec le fichier manquant nommé, au lieu d'être omis comme s'il n'avait
+  jamais été installé.
+- Une mise à jour en échec dit désormais quel fichier n'a pas pu être écrit et pourquoi.
+
 ## [app 1.0.24.0] - 2026-11-28
 
 ### Modifié
