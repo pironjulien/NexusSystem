@@ -8,6 +8,9 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Removed
+- CI: the zizmor workflow audit. CodeQL (language `actions`) and OpenSSF Scorecard already audit the workflows.
+
 ## [app 1.0.25.0] - 2026-12-01
 
 ### Fixed
