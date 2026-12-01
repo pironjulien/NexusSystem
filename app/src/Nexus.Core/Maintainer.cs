@@ -23,7 +23,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
         catch (IOException) { return 2; }
         var work = Path.Combine(root, $"run-{Environment.ProcessId}");
         var state = new MaintenanceReceipt();
-        string? bootstrap = null, resumed = null, held = null;
+        string? bootstrap = null, resumed = null;
         int? result = null;
         var preserve = false;
         try
@@ -86,13 +86,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         result = 2;
                         return 2;
                     }
-                    if (ReleaseRules.Number(version) > ReleaseRules.Number(services.ManagerVersion) &&
-                        await HeldUntilAsync("NexusSystem", tag, state, cancel).ConfigureAwait(false) is { } until)
-                    {
-                        // Too recent to take over: this engine maintains the products once more.
-                        held = "Engine: " + HoldMessage(version, until);
-                    }
-                    else if (!published.Sha256.Equals(services.ManagerSha256(), StringComparison.OrdinalIgnoreCase))
+                    if (!published.Sha256.Equals(services.ManagerSha256(), StringComparison.OrdinalIgnoreCase))
                     {
                         // The published engine takes over after this run releases the lock.
                         bootstrap = await services.InstallPublishedEngineAsync(published, work, cancel).ConfigureAwait(false);
@@ -122,7 +116,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     state.Message = "The run was stopped before its end; the next cycle resumes it.";
                 }
                 if (resumed is not null && !state.Message.Contains(resumed, StringComparison.Ordinal)) state.Message = $"{state.Message} {resumed}";
-                if (held is not null) state.Message = $"{state.Message} {held}";
                 state.CheckedAt = DateTimeOffset.UtcNow;
                 if (state.State == "failed") state.NextCheckAt = state.CheckedAt.AddMinutes(15);
                 services.WriteStatus(state);
@@ -184,14 +177,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     simple.PublishedVersion = published;
                     if (ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly))
                     {
-                        if (await HeldUntilAsync(product.Repository, tag, state, cancel).ConfigureAwait(false) is { } until)
-                        {
-                            simple.State = "pending";
-                            simple.Message = HoldMessage(published, until);
-                            state.Products.Add(simple);
-                            services.WriteStatus(state);
-                            continue;
-                        }
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
                         installedOnly = await RunInstallerAsync(product, simple, release.Path, [], published, targets, cancel).ConfigureAwait(false);
@@ -239,12 +224,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     else if (installed is null) row.Message = "The existing installation could not be verified; no fresh installation was attempted.";
                     else if (source == "release" && ReleaseRules.Number(published) < ReleaseRules.Number(minimum))
                         row.Message = "The published installer does not yet support preserving existing routes during maintenance.";
-                    else if (source == "release" && ReleaseRules.Number(published) > ReleaseRules.Number(installed) &&
-                        await HeldUntilAsync(product.Repository, tag, state, cancel).ConfigureAwait(false) is { } until)
-                    {
-                        row.State = "pending";
-                        row.Message = HoldMessage(published, until);
-                    }
                     else
                     {
                         targets = string.Join(',', active.Select(p => p.Key));
@@ -367,25 +346,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
         state.State = state.Products.Any(r => r.State == "failed") ? "failed" : state.Products.Any(r => r.State == "pending") ? "pending" : "success";
         state.Message = "Installed files and observed runtimes are reported separately; no AI process was stopped.";
     }
-
-    /// <summary>A release younger than this is not installed yet: the time for its publisher to run it under an
-    /// antivirus and withdraw it (Microsoft Defender quarantined two NexusRelay engines minutes after their release,
-    /// 30/11/2026), before every PC takes it.</summary>
-    public static readonly TimeSpan PublicationHold = TimeSpan.FromMinutes(15);
-
-    /// <summary>Until when a release is held back, or null when it is old enough (or GitHub does not date it). A held
-    /// release brings the next check forward to the end of its hold.</summary>
-    async Task<DateTimeOffset?> HeldUntilAsync(string repository, string tag, MaintenanceReceipt state, CancellationToken cancel)
-    {
-        if (await services.PublishedAtAsync(repository, tag, cancel).ConfigureAwait(false) is not { } published) return null;
-        var until = published + PublicationHold;
-        if (until <= DateTimeOffset.UtcNow) return null;
-        if (until < state.NextCheckAt) state.NextCheckAt = until;
-        return until;
-    }
-
-    static string HoldMessage(string version, DateTimeOffset until) =>
-        $"Version {version} was published less than {PublicationHold.TotalMinutes:0} minutes ago; it is installed by the first run after {until.ToString("u", CultureInfo.InvariantCulture)}.";
 
     /// <summary>Runs a product's published installer, then checks the installed version. A failure keeps the
     /// installer's output and names it in the status row; a success removes it.</summary>

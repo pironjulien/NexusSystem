@@ -67,10 +67,8 @@ pwsh app/tools/pin-plugin.ps1 -Name nexus-<product> -Product <Product> -Tag vX.Y
 
 NexusKeypad's plugin folder is `connecteurs/` (its `plugin/` is the Logitech plugin): add `-Path connecteurs`.
 
-The maintenance installs a release only once it is 15 minutes old (`Maintainer.PublicationHold`), forced or not:
-that is the time of the Defender check below, and of withdrawing a release it refuses. Until then the product's row
-says `pending` with the time. On the user's PC, do not wait for the hourly maintenance: once the stable release is
-published, checked and 15 minutes old, run the task's engine, forced past its hourly check (`$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0];
+On the user's PC, do not wait for the hourly maintenance: once the stable release is published, run the task's
+engine at once, forced past its hourly check (`$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0];
 (Start-Process $a.Execute -ArgumentList ("$($a.Arguments) --force".Trim()) -Wait -PassThru).ExitCode`; the task alone
 returns at once while its `nextCheckAt` is ahead), then read
 `%USERPROFILE%\.nexus\status\nexussystem-update.json` and check that the product reached the new version (exit code

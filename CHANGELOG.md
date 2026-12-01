@@ -8,6 +8,13 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.4] - 2026-12-01
+
+### Changed
+- The maintenance installs a new release again at its first run, without the 15-minute wait of 1.12.3: the user's
+  decision (2026-12-01). An antivirus check, when one is run, happens before a version is promoted, never on the
+  user's PC after its publication.
+
 ## [1.12.3] - 2026-12-01
 
 ### Changed
@@ -1570,7 +1577,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.3...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...HEAD
+[1.12.4]: https://github.com/pironjulien/NexusSystem/compare/v1.12.3...v1.12.4
 [1.12.3]: https://github.com/pironjulien/NexusSystem/compare/v1.12.2...v1.12.3
 [app 1.0.25.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.2
 [1.12.2]: https://github.com/pironjulien/NexusSystem/compare/v1.12.1...v1.12.2
