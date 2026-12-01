@@ -69,6 +69,20 @@ The maintenance result at `~\.nexus\status\nexussystem-update.json` distinguishe
 verified installation, observed running versions and pending activation. A failed or partial check must not be
 shown as fully updated. Deferred work is retried by the same coordinator.
 
+## Logs
+
+Everything stays on the PC; `NexusMaintenance.exe --status` (or `get-nexus.ps1 -MaintenanceStatus`) prints these paths
+under `logs`. No log carries a secret: the daemon credential the installers receive (`NEXUS_MCP_TOKEN`) is masked in
+their output.
+
+| File | Content |
+|---|---|
+| `~\.nexus\status\nexussystem-update.json` | The last run's receipt, replaced at each run: state, products, `managerVersion` (the engine that ran), `durationMs`. |
+| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), and every installer run (`exit`, `ok`, `log`). Past 1 MB it becomes `history.1.jsonl`. A run skipped by the hourly pause writes no line. |
+| `~\.nexus\nexussystem\maintenance\logs\` | Each product installer's output, named in the history; successful ones end in `.ok.log`. 20 are kept, failed or interrupted ones before successful ones. |
+| `~\.nexus\nexussystem\maintenance\errors.log` | What a run could not record elsewhere: a start refused because another run holds the lock (exit code 2), a receipt it could not write (exit code 1). |
+| `%LOCALAPPDATA%\Packages\julienpiron.fr.NexusSystem_yq2nr3sn86fpg\LocalCache\Local\NexusSystem\app.log` | The Store app's own error log (Windows redirects the app's `%LOCALAPPDATA%\NexusSystem\app.log` there; a development build run outside the package writes the latter). |
+
 ## Chrome extension
 
 The Chrome Web Store extension has its own publication and review cycle. Chrome distributes an approved,

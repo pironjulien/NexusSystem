@@ -69,6 +69,12 @@ public sealed class MaintenanceReceipt
     /// <summary>Set by an engine that replaced itself: the version of the published engine it hands this cycle to, so
     /// that engine does not take the receipt still "checking" for an interrupted run.</summary>
     public string? Handover { get; set; }
+    /// <summary>The version of the engine that wrote this receipt.</summary>
+    public string? ManagerVersion { get; set; }
+    /// <summary>How long the run took, once it has ended (null while it is checking).</summary>
+    public long? DurationMs { get; set; }
+    /// <summary>The installers this run started, for the history only (each with its kept output).</summary>
+    public List<InstallerRun> Installers { get; } = [];
 
     public string ToJson()
     {
@@ -118,16 +124,82 @@ public sealed class MaintenanceReceipt
             json.WriteEndArray();
             json.WriteString("message", Message);
             if (Handover is not null) json.WriteString("handover", Handover);
+            WriteText(json, "managerVersion", ManagerVersion);
+            if (DurationMs is { } duration) json.WriteNumber("durationMs", duration);
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
     }
+
+    /// <summary>
+    /// This run's line of maintenance\history.jsonl, compact: when, which engine, how long, the outcome, and only the
+    /// products whose state or installed version changed since the previous receipt, or that failed, with every
+    /// installer run and its kept output. Messages are the engine's own, bounded; no secret is ever part of them.
+    /// </summary>
+    public string ToHistoryLine(JsonElement? previous, string? statusError = null)
+    {
+        var before = new Dictionary<string, (string? State, string? Installed)>(StringComparer.Ordinal);
+        if (previous?.Item("products") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var old in rows.EnumerateArray())
+                if (old.Text("key") is { Length: > 0 } key) before[key] = (old.Text("state"), old.Text("installedVersion"));
+        }
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            json.WriteStartObject();
+            json.WriteNumber("v", 1);
+            json.WriteString("ts", CheckedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+            WriteText(json, "engine", ManagerVersion);
+            if (DurationMs is { } duration) json.WriteNumber("ms", duration); else json.WriteNull("ms");
+            json.WriteString("state", State);
+            WriteText(json, "catalogue", Catalogue);
+            if (Handover is not null) json.WriteString("handover", Handover);
+            json.WriteString("message", Bounded(Message));
+            json.WriteStartArray("products");
+            foreach (var row in Products)
+            {
+                var known = before.TryGetValue(row.Key, out var was);
+                if (row.State != "failed" && known && was.State == row.State && was.Installed == row.InstalledVersion) continue;
+                json.WriteStartObject();
+                json.WriteString("key", row.Key);
+                json.WriteString("state", row.State);
+                WriteText(json, "was", known ? was.State : null);
+                WriteText(json, "installed", row.InstalledVersion);
+                WriteText(json, "published", row.PublishedVersion);
+                if (row.State is "failed" or "pending" or "unsupported") json.WriteString("message", Bounded(row.Message));
+                if (row.Log is not null) json.WriteString("log", row.Log);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteStartArray("installers");
+            foreach (var run in Installers)
+            {
+                json.WriteStartObject();
+                json.WriteString("key", run.Key);
+                if (run.ExitCode is { } code) json.WriteNumber("exit", code); else json.WriteNull("exit");
+                json.WriteBoolean("ok", run.Succeeded);
+                json.WriteString("log", run.Log);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            if (statusError is not null) json.WriteString("statusError", Bounded(statusError));
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    static string Bounded(string text) => text.Length > 400 ? text[..400] + "…" : text;
 
     static void WriteText(Utf8JsonWriter json, string name, string? value)
     {
         if (value is null) json.WriteNull(name); else json.WriteString(name, value);
     }
 }
+
+/// <summary>One product installer run: its exit code (null when it could not be run to its end), its verdict and its
+/// output file under maintenance\logs.</summary>
+public sealed record InstallerRun(string Key, int? ExitCode, bool Succeeded, string Log);
 
 /// <summary>A file of a published release, downloaded and checked against that release's SHA256SUMS.txt.</summary>
 public sealed record PublishedFile(string Tag, string Version, string Path, string Sha256);

@@ -20,10 +20,17 @@ public sealed partial class Maintainer(MaintenanceServices services)
         // The file lock is released by Windows even after an interrupted run. No stale lock heuristics or process kills.
         FileStream gate;
         try { gate = new FileStream(Path.Combine(root, "maintenance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-        catch (IOException) { return 2; }
+        catch (IOException error)
+        {
+            // Another run holds the lock: this start ends without a receipt of its own, but not without a trace.
+            services.Errors.Write($"Engine {services.ManagerVersion} (process {Environment.ProcessId}) did not run: another maintenance run holds maintenance.lock ({error.GetType().Name}). Exit code 2.");
+            return 2;
+        }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var work = Path.Combine(root, $"run-{Environment.ProcessId}");
-        var state = new MaintenanceReceipt();
-        string? bootstrap = null, resumed = null;
+        var state = new MaintenanceReceipt { ManagerVersion = services.ManagerVersion };
+        string? bootstrap = null, resumed = null, statusError = null;
+        JsonElement? previous = null;
         int? result = null;
         var preserve = false;
         try
@@ -37,7 +44,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     result = 0;
                     return 0;
                 }
-                var previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders));
+                previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders));
                 if (!force && !current && previous?.Text("nextCheckAt") is { } nextText &&
                     DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow)
                 {
@@ -118,7 +125,15 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 if (resumed is not null && !state.Message.Contains(resumed, StringComparison.Ordinal)) state.Message = $"{state.Message} {resumed}";
                 state.CheckedAt = DateTimeOffset.UtcNow;
                 if (state.State == "failed") state.NextCheckAt = state.CheckedAt.AddMinutes(15);
-                services.WriteStatus(state);
+                state.DurationMs = clock.ElapsedMilliseconds;
+                try { services.WriteStatus(state); }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    // The receipt keeps the previous run's: said in errors.log and the history, and the run fails.
+                    statusError = MaintenanceServices.Describe(error);
+                    services.Errors.Error($"Engine {services.ManagerVersion}: the receipt {MaintenanceUpdates.StatusPath(Folders)} could not be written", error);
+                }
+                services.AppendHistory(state.ToHistoryLine(previous, statusError));
             }
             // Only this run's own folder is disposable. Never clean product payloads or runtime folders.
             if (Directory.Exists(work) && !File.GetAttributes(work).HasFlag(FileAttributes.ReparsePoint) &&
@@ -130,6 +145,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             await gate.DisposeAsync().ConfigureAwait(false);
         }
         if (bootstrap is not null) return await services.RunEngineAsync(bootstrap, cancel).ConfigureAwait(false);
+        if (statusError is not null) return 1;
         return result ?? state.State switch { "failed" => 1, "pending" => 2, _ => 0 };
     }
 
@@ -179,7 +195,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     {
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
-                        installedOnly = await RunInstallerAsync(product, simple, release.Path, [], published, targets, cancel).ConfigureAwait(false);
+                        installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, targets, cancel).ConfigureAwait(false);
                     }
                     simple.State = "success";
                     simple.Message = "Published version installed.";
@@ -245,7 +261,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             }
                             services.CheckInstallerContract(release.Path, parameters);
                             CheckOfficialEnvironment(product.Key);
-                            installed = await RunInstallerAsync(product, row, release.Path, arguments, published, targets, cancel).ConfigureAwait(false);
+                            installed = await RunInstallerAsync(state, product, row, release.Path, arguments, published, targets, cancel).ConfigureAwait(false);
                         }
                         await services.MaintainPluginsAsync(product, active, cancel).ConfigureAwait(false);
                         // A catalogue from another source (a local folder, another repository) is the user's: kept,
@@ -347,27 +363,42 @@ public sealed partial class Maintainer(MaintenanceServices services)
         state.Message = "Installed files and observed runtimes are reported separately; no AI process was stopped.";
     }
 
-    /// <summary>Runs a product's published installer, then checks the installed version. A failure keeps the
-    /// installer's output and names it in the status row; a success removes it.</summary>
-    async Task<string> RunInstallerAsync(MaintenanceProduct product, MaintenanceRow row, string file, IReadOnlyList<string> arguments,
-        string published, string? targets, CancellationToken cancel)
+    /// <summary>Runs a product's published installer, then checks the installed version. Its output is kept and indexed
+    /// in the history either way; a failure also names it in the status row, a success renames it *.ok.log.</summary>
+    async Task<string> RunInstallerAsync(MaintenanceReceipt state, MaintenanceProduct product, MaintenanceRow row, string file,
+        IReadOnlyList<string> arguments, string published, string? targets, CancellationToken cancel)
     {
         var log = services.InstallerLogPath(product.Key);
-        var code = await services.RunInstallerAsync($"{product.Name} maintenance", file, arguments, log, targets, cancel).ConfigureAwait(false);
+        int code;
+        try { code = await services.RunInstallerAsync($"{product.Name} maintenance", file, arguments, log, targets, cancel).ConfigureAwait(false); }
+        catch
+        {
+            Failed(null);  // stopped or not started: its partial output is indexed too
+            throw;
+        }
         if (code != 0)
         {
-            row.Log = log;
+            Failed(code);
             throw new InvalidOperationException($"The product update failed (installer exit code {code}). Installer output: {log}");
         }
         var installed = services.InstalledVersion(product);
         row.InstalledVersion = installed;
         if (installed is null || ReleaseRules.Number(installed) < ReleaseRules.Number(published))
         {
-            row.Log = log;
+            Failed(code);
             throw new InvalidOperationException($"The installed version did not reach the published version. Installer output: {log}");
         }
-        File.Delete(log);
+        var kept = log[..^".log".Length] + ".ok.log";
+        try { File.Move(log, kept, overwrite: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { kept = log; }
+        state.Installers.Add(new InstallerRun(product.Key, code, true, kept));
         return installed;
+
+        void Failed(int? exit)
+        {
+            row.Log = log;
+            state.Installers.Add(new InstallerRun(product.Key, exit, false, log));
+        }
     }
 
     /// <summary>A development or test override of the product's own installer is never run unattended.</summary>

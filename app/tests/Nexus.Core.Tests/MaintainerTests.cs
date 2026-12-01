@@ -28,6 +28,13 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public string? InstalledEngine;
     public string? KeptCatalogue;
 
+    public bool StatusFailure;
+    public override void WriteStatus(MaintenanceReceipt state)
+    {
+        if (StatusFailure) throw new IOException("fixture: the status file is held by another program");
+        base.WriteStatus(state);
+    }
+
     public override string ManagerVersion => Version;
     public override string ManagerSha256() => OwnSha;
     public override string? Token() => "fixture credential";
@@ -304,7 +311,7 @@ public class MaintainerTests
         Assert.Equal((1, 1), (services.Installs, services.PluginRefresh));
         Assert.Equal("codex", Assert.Single(services.RunInstallerTargets));
         Assert.Equal(JsonValueKind.Null, row.GetProperty("log").ValueKind);
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "logs")));
+        Assert.EndsWith(".ok.log", Assert.Single(Directory.EnumerateFiles(MaintenanceUpdates.InstallerLogFolder(profile.Folders))));
         Assert.DoesNotContain("NexusSystem", services.Downloads);
         Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Equal(1, services.Installs);  // the retry reinstalls nothing
@@ -663,6 +670,129 @@ public class MaintainerTests
         var child = profile.Write("hash-installer.ps1", "if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { exit 0 } else { exit 4 }\n");
         var log = services.InstallerLogPath("fixture");
         Assert.Equal(0, await services.RunInstallerAsync("Fixture maintenance", child, [], log, null, TestContext.Current.CancellationToken));
+    }
+
+    static List<JsonElement> History(FakeProfile profile) =>
+        File.ReadAllLines(MaintenanceUpdates.HistoryPath(profile.Folders)).Select(line => JsonElement.Parse(line)).ToList();
+
+    // 2026-12-01: the receipt was rewritten at each run, so an AI could not see the runs before the last one, nor which
+    // engine ran nor for how long. Each finished run now leaves one compact line, bounded at 1 MB.
+    [Fact]
+    public async Task EachRunLeavesAHistoryLineWithItsEngineDurationAndChanges()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders);
+        var maintainer = new Maintainer(services);
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var status = Status(profile);
+        Assert.Equal("1.6.36", status.GetProperty("managerVersion").GetString());
+        Assert.True(status.GetProperty("durationMs").GetInt64() >= 0);
+        var read = MaintenanceUpdates.Read(profile.Folders)!;
+        Assert.Equal("1.6.36", read.ManagerVersion);
+        Assert.NotNull(read.DurationMs);
+
+        var first = Assert.Single(History(profile));
+        Assert.Equal((1, "1.6.36", "pending"), (first.GetProperty("v").GetInt32(), first.GetProperty("engine").GetString(), first.GetProperty("state").GetString()));
+        Assert.True(first.GetProperty("ms").GetInt64() >= 0);
+        var changed = Assert.Single(first.GetProperty("products").EnumerateArray());
+        Assert.Equal(("windows", "pending", "3.9.5"), (changed.GetProperty("key").GetString(), changed.GetProperty("state").GetString(), changed.GetProperty("installed").GetString()));
+        var installer = Assert.Single(first.GetProperty("installers").EnumerateArray());
+        Assert.Equal((0, true), (installer.GetProperty("exit").GetInt32(), installer.GetProperty("ok").GetBoolean()));
+        Assert.True(File.Exists(installer.GetProperty("log").GetString()));
+        Assert.DoesNotContain("fixture credential", File.ReadAllText(MaintenanceUpdates.HistoryPath(profile.Folders)));
+
+        // Nothing changed: the line says the run happened, without repeating the products.
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var second = History(profile)[1];
+        Assert.Empty(second.GetProperty("products").EnumerateArray());
+        Assert.Empty(second.GetProperty("installers").EnumerateArray());
+
+        // Bounded: past 1 MB the file becomes history.1.jsonl and a new one starts.
+        File.WriteAllText(MaintenanceUpdates.HistoryPath(profile.Folders), new string('x', 1_100_000) + "\n");
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.True(File.Exists(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "history.1.jsonl")));
+        Assert.Single(History(profile));
+    }
+
+    // Failed installer outputs were named only by the last receipt, then orphaned by the next run.
+    [Fact]
+    public async Task EveryInstallerOutputIsIndexedAndFailedOnesAreKeptFirst()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { InstallerFailure = true };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(1, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        await Task.Delay(1100, TestContext.Current.CancellationToken);  // the log names carry the second
+        Assert.Equal(1, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var logs = History(profile).Select(line => Assert.Single(line.GetProperty("installers").EnumerateArray())).ToList();
+        Assert.All(logs, run => Assert.Equal((1, false), (run.GetProperty("exit").GetInt32(), run.GetProperty("ok").GetBoolean())));
+        var paths = logs.Select(run => run.GetProperty("log").GetString()!).ToList();
+        Assert.Equal(2, paths.Distinct().Count());
+        Assert.All(paths, path => Assert.Contains("fixture cause", File.ReadAllText(path)));
+        Assert.Equal(paths[1], History(profile)[1].GetProperty("products")[0].GetProperty("log").GetString());
+
+        // The newest 20 are kept, successful outputs removed before failed ones.
+        var folder = MaintenanceUpdates.InstallerLogFolder(profile.Folders);
+        for (var i = 0; i < 25; i++) profile.Write(Path.Combine(folder, $"windows-newer-{i}.ok.log"), "ok");
+        services.InstallerLogPath("windows");
+        Assert.All(paths, path => Assert.True(File.Exists(path)));
+        Assert.Equal(19, Directory.EnumerateFiles(folder, "*.log").Count());
+    }
+
+    // A start refused by the lock and a receipt that could not be written ended without any trace.
+    [Fact]
+    public async Task RunsThatCannotWriteTheirReceiptLeaveATrace()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders);
+        var maintainer = new Maintainer(services);
+        var errors = MaintenanceUpdates.ErrorLogPath(profile.Folders);
+        Directory.CreateDirectory(MaintenanceUpdates.Root(profile.Folders));
+        using (new FileStream(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "maintenance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Contains("another maintenance run holds maintenance.lock", File.ReadAllText(errors));
+        Assert.Contains("Engine 1.6.36", File.ReadAllText(errors));
+
+        services.StatusFailure = true;
+        Assert.Equal(1, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Contains("could not be written", File.ReadAllText(errors));
+        var line = Assert.Single(History(profile));
+        Assert.Contains("held by another program", line.GetProperty("statusError").GetString());
+    }
+
+    // The installer receives NEXUS_MCP_TOKEN; its output was copied to the log as printed.
+    [Fact]
+    public async Task TheInstallerLogNeverCarriesTheDaemonCredential()
+    {
+        using var profile = new FakeProfile();
+        var services = new CredentialServices(profile.Folders);
+        var child = profile.Write("echo-installer.ps1", "Write-Output ('token=' + $env:NEXUS_MCP_TOKEN)\n[Console]::Error.WriteLine('err ' + $env:NEXUS_MCP_TOKEN)\nexit 0\n");
+        var log = services.InstallerLogPath("fixture");
+        Assert.Equal(0, await services.RunInstallerAsync("Fixture maintenance", child, [], log, null, TestContext.Current.CancellationToken));
+        var text = File.ReadAllText(log);
+        Assert.DoesNotContain(CredentialServices.Secret, text);
+        Assert.Contains("token=[NEXUS_MCP_TOKEN]", text);
+        Assert.Contains("err [NEXUS_MCP_TOKEN]", text);
+    }
+
+    sealed class CredentialServices(UserFolders folders) : MaintenanceServices(folders)
+    {
+        public const string Secret = "fixture daemon credential";
+        public override string? Token() => Secret;
+    }
+
+    // app.log (redirected into the Store package's LocalCache) and the maintenance logs were documented nowhere.
+    [Fact]
+    public void TheStatusNamesWhereEveryLogIs()
+    {
+        using var profile = new FakeProfile();
+        var logs = JsonElement.Parse(MaintenanceSetup.Status(profile.Folders, DateTimeOffset.UtcNow)).GetProperty("logs");
+        Assert.Equal(MaintenanceUpdates.HistoryPath(profile.Folders), logs.GetProperty("history").GetString());
+        Assert.Equal(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "logs"), logs.GetProperty("installers").GetString());
+        Assert.Equal(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "errors.log"), logs.GetProperty("errors").GetString());
+        Assert.Equal(MaintenanceUpdates.StatusPath(profile.Folders), logs.GetProperty("status").GetString());
+        Assert.Equal(Path.Combine(profile.Root, @"AppData\Local\Packages\julienpiron.fr.NexusSystem_yq2nr3sn86fpg\LocalCache\Local\NexusSystem\app.log"),
+            logs.GetProperty("app")[0].GetString());
     }
 
     [Fact]

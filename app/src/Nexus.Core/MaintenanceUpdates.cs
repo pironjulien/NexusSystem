@@ -11,7 +11,7 @@ public sealed record MaintainedProduct(string Key, string? PublishedVersion, str
     IReadOnlyList<string> LoadedVersions, string State, string? Message, IReadOnlyList<MaintenanceProfile> Profiles);
 
 public sealed record MaintenanceState(string State, DateTimeOffset? CheckedAt, DateTimeOffset? NextCheckAt,
-    bool ActivationPending, bool Retryable, IReadOnlyList<MaintainedProduct> Products)
+    bool ActivationPending, bool Retryable, IReadOnlyList<MaintainedProduct> Products, string? ManagerVersion = null, long? DurationMs = null)
 {
     /// <summary>A missed maintenance cycle or a future timestamp must not look like a current observation.</summary>
     public bool IsFresh(DateTimeOffset now) => CheckedAt is { } at && at <= now && now - at <= TimeSpan.FromHours(2);
@@ -31,6 +31,21 @@ public static class MaintenanceUpdates
     /// <summary>The PowerShell worker of releases up to 1.6.54: it hands over to the engine at its next published update.</summary>
     public static string ScriptPath(UserFolders folders) => Path.Combine(Root(folders), "get-nexus.ps1");
     public static string StatusPath(UserFolders folders) => Path.Combine(folders.Nexus, "status", "nexussystem-update.json");
+    /// <summary>One compact JSON line per finished run (history.jsonl, then history.1.jsonl past 1 MB).</summary>
+    public static string HistoryPath(UserFolders folders) => Path.Combine(Root(folders), "history.jsonl");
+    /// <summary>What a run could not record elsewhere: a start refused by the lock, a receipt it could not write.</summary>
+    public static string ErrorLogPath(UserFolders folders) => Path.Combine(Root(folders), "errors.log");
+    /// <summary>Each product installer's output, the newest 20 kept (successful ones end in .ok.log).</summary>
+    public static string InstallerLogFolder(UserFolders folders) => Path.Combine(Root(folders), "logs");
+    /// <summary>The Microsoft Store app's package family: Windows keeps that app's files under its LocalCache.</summary>
+    public const string StorePackageFamily = "julienpiron.fr.NexusSystem_yq2nr3sn86fpg";
+    /// <summary>The app's own error log: the Store app's copy (Windows redirects it into the package's LocalCache), then
+    /// the one of an app run outside the package (development).</summary>
+    public static IReadOnlyList<string> AppLogPaths(UserFolders folders) =>
+    [
+        Path.Combine(folders.LocalAppData, "Packages", StorePackageFamily, "LocalCache", "Local", "NexusSystem", "app.log"),
+        Path.Combine(folders.LocalAppData, "NexusSystem", "app.log"),
+    ];
     public static bool IsInstalled(UserFolders folders) => File.Exists(ExecutablePath(folders)) || File.Exists(ScriptPath(folders));
     /// <summary>A copied script is not a completed registration; failed first installs must be repairable.</summary>
     public static bool IsRegistered()
@@ -80,8 +95,10 @@ public static class MaintenanceUpdates
             products.Add(new MaintainedProduct(key, Text(product, "publishedVersion"), Text(product, "installedVersion"),
                 loaded, Text(product, "state") ?? "unknown", Text(product, "message"), profiles));
         }
+        // managerVersion and durationMs arrived in 1.12.5: absent from older receipts, then null.
+        long? duration = root.TryGetProperty("durationMs", out var ms) && ms.ValueKind == JsonValueKind.Number && ms.TryGetInt64(out var value) ? value : null;
         return new MaintenanceState(state, Date(root, "checked_at"), Date(root, "nextCheckAt"),
-            Flag(root, "activationPending"), Flag(root, "retryable"), products);
+            Flag(root, "activationPending"), Flag(root, "retryable"), products, Text(root, "managerVersion"), duration);
     }
 
     static string? Text(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object &&

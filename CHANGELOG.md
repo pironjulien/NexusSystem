@@ -8,6 +8,26 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.5] - 2026-12-01
+
+### Added
+- Maintenance history: each finished run appends one compact JSON line to
+  `~\.nexus\nexussystem\maintenance\history.jsonl` (time, engine version, duration, outcome, the products whose state
+  or installed version changed or that failed, and every installer run with its exit code and output file), so the
+  runs before the last receipt stay readable. Past 1 MB the file becomes `history.1.jsonl`.
+- The receipt (`nexussystem-update.json`) now says which engine wrote it (`managerVersion`) and how long the run took
+  (`durationMs`); the app reads both, older receipts without them still read.
+- `NexusMaintenance.exe --status` (and `get-nexus.ps1 -MaintenanceStatus`) lists where every log is (`logs`): the
+  receipt, the history, the installer outputs, `errors.log` and the app's `app.log`, including its Store copy under
+  the package's `LocalCache`. `UPDATES.md` documents them.
+
+### Fixed
+- A product installer's output is kept after a success too (`*.ok.log`) and every output is named in the history, so
+  a failed one is no longer orphaned by the next run; among the 20 kept, failed outputs go before successful ones.
+- A start refused because another run holds the lock, and a receipt that could not be written, now leave a line in
+  `maintenance\errors.log` (the latter also in the history, and the run exits 1) instead of ending silently.
+- The daemon credential (`NEXUS_MCP_TOKEN`) passed to a product installer is masked in that installer's log.
+
 ## [1.12.4] - 2026-12-01
 
 ### Changed
@@ -1577,7 +1597,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.5...HEAD
+[1.12.5]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...v1.12.5
 [1.12.4]: https://github.com/pironjulien/NexusSystem/compare/v1.12.3...v1.12.4
 [1.12.3]: https://github.com/pironjulien/NexusSystem/compare/v1.12.2...v1.12.3
 [app 1.0.25.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.2

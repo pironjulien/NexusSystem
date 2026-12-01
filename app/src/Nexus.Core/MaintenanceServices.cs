@@ -73,6 +73,36 @@ public partial class MaintenanceServices(UserFolders folders)
         Replace(temporary, path);
     }
 
+    /// <summary>History files are bounded: past this size the file becomes history.1.jsonl (one generation).</summary>
+    public const long HistoryMaxBytes = 1_000_000;
+
+    /// <summary>
+    /// Appends a finished run's line to maintenance\history.jsonl, so the runs before the last receipt stay readable.
+    /// Never throws: the history never changes a run's outcome (a write it cannot make goes to errors.log).
+    /// </summary>
+    public virtual void AppendHistory(string line)
+    {
+        var path = MaintenanceUpdates.HistoryPath(Folders);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length > HistoryMaxBytes) File.Move(path, Path.ChangeExtension(path, ".1.jsonl"), overwrite: true);
+            File.AppendAllText(path, line + "\n", new UTF8Encoding(false));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Errors.Error($"Cannot append to {path}", error);
+        }
+    }
+
+    /// <summary>maintenance\errors.log: what a run could not record in its receipt or history.</summary>
+    public ErrorLog Errors => new(MaintenanceUpdates.ErrorLogPath(Folders));
+
+    /// <summary>A secret's value masked in a text written to a file (installer output): never the value itself.</summary>
+    public static string Redact(string text, string? secret) =>
+        secret is { Length: >= 8 } && text.Contains(secret, StringComparison.Ordinal) ? text.Replace(secret, "[NEXUS_MCP_TOKEN]", StringComparison.Ordinal) : text;
+
     /// <summary>
     /// A finished temporary file takes its destination's place. Windows refuses while another process reads the
     /// destination (the app, an AI, an antivirus) and .NET then names no file ("Access to the path is denied"): a
@@ -229,12 +259,16 @@ public partial class MaintenanceServices(UserFolders folders)
             throw new InvalidOperationException("The verified installer does not declare the required update-only contract; it was not executed.");
     }
 
-    /// <summary>One file per installer run under maintenance\logs; only the newest 20 are kept.</summary>
+    /// <summary>
+    /// One file per installer run under maintenance\logs, indexed in the history; only 20 are kept, the outputs of
+    /// failed (or interrupted) runs before those of successful ones (renamed *.ok.log), the newest first.
+    /// </summary>
     public virtual string InstallerLogPath(string key)
     {
-        var folder = Path.Combine(MaintenanceUpdates.Root(Folders), "logs");
+        var folder = MaintenanceUpdates.InstallerLogFolder(Folders);
         Directory.CreateDirectory(folder);
-        foreach (var old in new DirectoryInfo(folder).EnumerateFiles("*.log").OrderByDescending(f => f.LastWriteTimeUtc).Skip(19))
+        foreach (var old in new DirectoryInfo(folder).EnumerateFiles("*.log")
+            .OrderBy(f => f.Name.EndsWith(".ok.log", StringComparison.OrdinalIgnoreCase)).ThenByDescending(f => f.LastWriteTimeUtc).Skip(19))
         {
             try { old.Delete(); }
             catch (IOException) { /* in use: next time */ }
@@ -268,17 +302,19 @@ public partial class MaintenanceServices(UserFolders folders)
         // (Get-FileHash then disappears and the installer fails its integrity check).
         start.Environment.Remove("PSModulePath");
         if (targets is null) start.Environment.Remove("NEXUS_PACK_TARGETS"); else start.Environment["NEXUS_PACK_TARGETS"] = targets;
-        if (Token() is { } token) start.Environment["NEXUS_MCP_TOKEN"] = token;
+        var secret = Token();
+        if (secret is not null) start.Environment["NEXUS_MCP_TOKEN"] = secret;
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
         using var writer = new StreamWriter(log, false, new UTF8Encoding(false)) { AutoFlush = true };
         await writer.WriteLineAsync($"{what}, {DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture)}").ConfigureAwait(false);
         await writer.WriteLineAsync($"{file} {string.Join(' ', arguments)}").ConfigureAwait(false);
         await writer.WriteLineAsync().ConfigureAwait(false);
         var gate = new object();
+        // The installer receives the daemon credential: whatever it prints, the log never carries its value.
         void Write(string? line)
         {
             if (line is null) return;
-            lock (gate) writer.WriteLine(line);
+            lock (gate) writer.WriteLine(Redact(line, secret));
         }
         int code;
         using (var process = Process.Start(start) ?? throw new InvalidOperationException("powershell.exe did not start."))

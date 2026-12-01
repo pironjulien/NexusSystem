@@ -210,6 +210,16 @@ public partial class MaintenanceSetup(UserFolders folders)
             state["state"] = "stale";
             state["message"] = "The last maintenance check is older than two hourly cycles.";
         }
+        // Where to read what happened before this receipt: paths only, read from nothing.
+        var apps = new JsonArray([.. MaintenanceUpdates.AppLogPaths(folders).Select(path => (JsonNode?)JsonValue.Create(path))]);
+        state["logs"] = new JsonObject
+        {
+            ["status"] = MaintenanceUpdates.StatusPath(folders),
+            ["history"] = MaintenanceUpdates.HistoryPath(folders),
+            ["installers"] = MaintenanceUpdates.InstallerLogFolder(folders),
+            ["errors"] = MaintenanceUpdates.ErrorLogPath(folders),
+            ["app"] = apps,
+        };
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             state.WriteTo(writer);

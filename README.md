@@ -222,6 +222,8 @@ This repository holds the pack script `get-nexus.ps1` (a file of each release, c
 so that existing installs keep working). Each plugin is a folder with a manifest, an icon, a `.mcp.json` declaration
 (or hooks, for the keypad) and a skill. `test.ps1` checks every declaration against the exact native form.
 This repository was called `nexus-plugins` until 28/10/2026; GitHub redirects the old address.
+The hourly maintenance's receipt, run history, installer outputs and the app's error log are listed in
+[`UPDATES.md`](UPDATES.md#logs); `NexusMaintenance.exe --status` prints their paths.
 
 ## 🛡️ Safeguards
 
