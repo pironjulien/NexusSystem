@@ -95,7 +95,7 @@ public static class MaintenanceUpdates
             products.Add(new MaintainedProduct(key, Text(product, "publishedVersion"), Text(product, "installedVersion"),
                 loaded, Text(product, "state") ?? "unknown", Text(product, "message"), profiles));
         }
-        // managerVersion and durationMs arrived in 1.12.5: absent from older receipts, then null.
+        // managerVersion and durationMs arrived in 1.12.6: absent from older receipts, then null.
         long? duration = root.TryGetProperty("durationMs", out var ms) && ms.ValueKind == JsonValueKind.Number && ms.TryGetInt64(out var value) ? value : null;
         return new MaintenanceState(state, Date(root, "checked_at"), Date(root, "nextCheckAt"),
             Flag(root, "activationPending"), Flag(root, "retryable"), products, Text(root, "managerVersion"), duration);
