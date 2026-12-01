@@ -293,7 +293,11 @@ public class CatalogTests
             var group = events[name]!.AsArray()[0]!;
             Assert.Equal(matcher, (string?)group["matcher"]);
             var hook = Assert.Single(group["hooks"]!.AsArray())!;
-            Assert.Equal($"\"$HOME/.nexus/nexus-relay/bin/NexusRelay.exe\" {arguments} || true", (string?)hook["command"]);
+            // NexusRelay 1.18.11: an engine that cannot be started still lets the tool through, and leaves a dated line
+            // in hook-failures.log instead of nothing.
+            var label = arguments == "--notice" ? "notice" : "edit_guard";
+            Assert.Equal($"\"$HOME/.nexus/nexus-relay/bin/NexusRelay.exe\" {arguments} || {{ echo \"$(date -u +%Y-%m-%dT%H:%M:%SZ) {label} claude\" " +
+                ">>\"$HOME/.nexus/nexus-relay/hook-failures.log\"; true; } 2>/dev/null", (string?)hook["command"]);
             Assert.Equal(name == "Stop" ? 2 : 1, events[name]!.AsArray().Count);
         }
         // NexusRelay 1.11.0: a second Stop hook wakes the host when a peer answers. It runs in the background and
@@ -338,7 +342,8 @@ public class CatalogTests
             // Since NexusRelay 1.18.4 each line ends with "|| exit /b 0": an engine that cannot be started (quarantined
             // by an antivirus on 30/11/2026) lets the edit through instead of making Codex refuse every edit.
             const string guard = """cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex""";
-            const string open = " || exit /b 0";
+            // Since 1.18.11 it also leaves a dated line in hook-failures.log.
+            const string open = """ || echo %DATE% %TIME% edit_guard codex>>%USERPROFILE%\\.nexus\\nexus-relay\\hook-failures.log 2>nul & exit /b 0""";
             var expected = $$$"""
                 {"hooks":{
                   "PreToolUse":[{"matcher":"apply_patch","hooks":[{"type":"command","command":"{{{guard}}}{{{open}}}","timeout":15,"async":false}]}],
