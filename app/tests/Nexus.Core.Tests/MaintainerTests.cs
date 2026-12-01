@@ -43,6 +43,9 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         return NetworkFailure ? throw new HttpRequestException("network unavailable") : Task.FromResult(Tags[repository]);
     }
 
+    public DateTimeOffset? PublishedAt = DateTimeOffset.UtcNow.AddDays(-1);
+    public override Task<DateTimeOffset?> PublishedAtAsync(string repository, string tag, CancellationToken cancel) => Task.FromResult(PublishedAt);
+
     public override Task<PublishedFile> PublishedInstallerAsync(string repository, string work, CancellationToken cancel)
     {
         Downloads.Add(repository);
@@ -330,6 +333,36 @@ public class MaintainerTests
         Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Empty(Status(profile).GetProperty("products").EnumerateArray());
         File.Delete(LocalSettings.FilePath(profile.Folders));
+    }
+
+    // Seen on 2026-12-01: NexusRelay 1.18.5 was installed one minute after its publication, before its publisher's
+    // antivirus check had ended (the day after Defender quarantined two freshly released engines).
+    [Fact]
+    public async Task AReleaseYoungerThanTheHoldIsNotInstalledYet()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { PublishedAt = DateTimeOffset.UtcNow.AddMinutes(-1), EngineTag = "v1.6.37", EngineSha = new string('c', 64) };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(2, await maintainer.RunAsync(current: false, force: true, TestContext.Current.CancellationToken));
+        Assert.Equal((0, 0), (services.Installs, services.EngineRuns));  // neither the product nor the newer engine
+        Assert.Null(services.InstalledEngine);
+        var row = Row(profile);
+        Assert.Equal(("pending", "3.9.4", "3.9.5"), (row.GetProperty("state").GetString(), row.GetProperty("installedVersion").GetString(), row.GetProperty("publishedVersion").GetString()));
+        Assert.Contains("published less than 15 minutes ago", row.GetProperty("message").GetString());
+        Assert.Contains("Engine: Version 1.6.37 was published less than 15 minutes ago", Status(profile).GetProperty("message").GetString());
+        // The next check comes at the end of the hold, not an hour later.
+        Assert.True(Status(profile).GetProperty("nextCheckAt").GetDateTimeOffset() <= services.PublishedAt.Value + Maintainer.PublicationHold);
+
+        services.PublishedAt = DateTimeOffset.UtcNow - Maintainer.PublicationHold;  // old enough: installed as before
+        Assert.Equal(7, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
+        Assert.Equal(1, services.EngineRuns);
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(1, services.Installs);
+
+        services.PublishedAt = null;  // GitHub does not date the release: nothing is held back
+        services.Installed["windows"] = "3.9.4";
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(2, services.Installs);
     }
 
     [Fact]

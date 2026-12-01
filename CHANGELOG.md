@@ -8,6 +8,15 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.3] - 2026-12-01
+
+### Changed
+- The maintenance no longer installs a release in the minutes that follow its publication: a product version, or a
+  newer maintenance engine, is taken by the first run that comes 15 minutes after it was published, and the status
+  file says so until then (`pending`, with the time). This leaves its publisher the time to run it under an
+  antivirus and withdraw it: on 2026-12-01 a version was installed one minute after its release, before that check
+  had ended. `--force` does not shorten the wait; a product's own installer still installs at once.
+
 ### Removed
 - CI: the zizmor workflow audit. CodeQL (language `actions`) and OpenSSF Scorecard already audit the workflows.
 
@@ -1561,7 +1570,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.2...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.3...HEAD
+[1.12.3]: https://github.com/pironjulien/NexusSystem/compare/v1.12.2...v1.12.3
 [app 1.0.25.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.2
 [1.12.2]: https://github.com/pironjulien/NexusSystem/compare/v1.12.1...v1.12.2
 [1.12.1]: https://github.com/pironjulien/NexusSystem/compare/v1.12.0...v1.12.1

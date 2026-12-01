@@ -160,6 +160,16 @@ public partial class MaintenanceServices(UserFolders folders)
         return document.RootElement.Text("tag_name") ?? throw new InvalidDataException($"{repository} has no published release.");
     }
 
+    /// <summary>When a release was published: the upload time of its checksum file (its Last-Modified header), read
+    /// without the GitHub API; null when GitHub does not say.</summary>
+    public virtual async Task<DateTimeOffset?> PublishedAtAsync(string repository, string tag, CancellationToken cancel)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Head, new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/SHA256SUMS.txt"));
+        using var answer = await Http.Value.SendAsync(request, cancel).ConfigureAwait(false);
+        answer.EnsureSuccessStatusCode();
+        return answer.Content.Headers.LastModified;
+    }
+
     static async Task<string> ManifestAsync(string repository, string tag, CancellationToken cancel) =>
         await Http.Value.GetStringAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/SHA256SUMS.txt"), cancel).ConfigureAwait(false);
 
