@@ -19,7 +19,7 @@
     <!-- The trimmer's tasks (their analyzers serve IsAotCompatible), pinned like any package (packages.lock.json,
          Dependabot): left implicit, their version would follow the .NET SDK of the machine and break the locked restore
          whenever the CI's SDK moves. -->
-    <PackageReference Include="Microsoft.NET.ILLink.Tasks" Version="11.0.0" />
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" Version="11.0.1" />
     <!-- Build provenance of downloaded release files, verified in process (Provenance.cs): Sigstore bundles, pure C#,
          Native AOT compatible (with its Tuf and BouncyCastle.Cryptography). -->
     <PackageReference Include="Sigstore" Version="1.1.1" />

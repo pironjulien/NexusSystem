@@ -28,8 +28,8 @@
       },
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "gK2aq4XvChj5kvozpPHrkfKkr7zc5Z4xoTrJb4GPZzDEPMlCk0TX632bwY3LsWcX2UVcVRQBBGzsBGC2lq6YhA=="
+        "resolved": "11.0.1",
+        "contentHash": "ip8/LkbVXCEuHXMQnySmDfEk0ggxwmpE91sv5gyiDr0V9YHocO2Sy0GqrT6RYunyuIMpIjse5To5t3mom8NtSg=="
       },
       "Microsoft.Testing.Extensions.Telemetry": {
         "type": "Transitive",
@@ -159,7 +159,7 @@
       "nexus.core": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.NET.ILLink.Tasks": "[11.0.0, )",
+          "Microsoft.NET.ILLink.Tasks": "[11.0.1, )",
           "Sigstore": "[1.1.1, )"
         }
       }
