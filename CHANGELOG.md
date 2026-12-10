@@ -8,6 +8,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.7] - 2026-12-10
+
+### Security
+- The maintenance engine is built with .NET 11.0.1, Microsoft's security update of 2026-12-08: compiled ahead of
+  time with Native AOT, it embeds the fixed runtime.
+
+### Changed
+- The catalogue installs the product releases built with .NET 11.0.1: nexus-android 1.0.5, nexus-browser 2.40.7,
+  nexus-free 1.6.5, nexus-keypad 1.10.7, nexus-relay 1.18.13 and nexus-windows 3.18.12.
+
 ## [1.12.6] - 2026-12-01
 
 v1.12.5 was tagged but not published: its clean-runner installation check refused it because the catalogue at that
@@ -1600,7 +1610,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...HEAD
+[1.12.7]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...v1.12.7
 [1.12.6]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...v1.12.6
 [1.12.4]: https://github.com/pironjulien/NexusSystem/compare/v1.12.3...v1.12.4
 [1.12.3]: https://github.com/pironjulien/NexusSystem/compare/v1.12.2...v1.12.3
