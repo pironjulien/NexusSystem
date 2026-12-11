@@ -8,6 +8,14 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.26.0] - 2026-12-11
+
+### Security
+- Built with .NET 11.0.1, Microsoft's security update of December 8, 2026.
+
+### Changed
+- Installs the NexusSystem 1.12.7 maintenance engine, also built with .NET 11.0.1.
+
 ## [1.12.7] - 2026-12-10
 
 ### Security
@@ -1611,6 +1619,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...HEAD
+[app 1.0.26.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.7
 [1.12.7]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...v1.12.7
 [1.12.6]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...v1.12.6
 [1.12.4]: https://github.com/pironjulien/NexusSystem/compare/v1.12.3...v1.12.4

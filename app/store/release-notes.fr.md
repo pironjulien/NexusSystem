@@ -6,6 +6,14 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.26.0] - 2026-12-11
+
+### Sécurité
+- Construite avec .NET 11.0.1, la mise à jour de sécurité de Microsoft du 8 décembre 2026.
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.7, lui aussi construit avec .NET 11.0.1.
+
 ## [app 1.0.25.0] - 2026-12-01
 
 ### Corrigé
