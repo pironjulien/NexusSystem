@@ -80,7 +80,7 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusFree.git",
         "path": "plugin",
-        "ref": "v1.6.5"
+        "ref": "v1.6.6"
       },
       "policy": {
         "installation": "AVAILABLE",
