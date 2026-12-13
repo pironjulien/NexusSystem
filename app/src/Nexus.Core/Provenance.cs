@@ -44,7 +44,7 @@ public static class Provenance
         var name = BundleName(repository, tag);
         try
         {
-            bundles = await http.GetStringAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), cancel).ConfigureAwait(false);
+            bundles = await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), http.GetStringAsync, cancel).ConfigureAwait(false);
         }
         catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound)
         {

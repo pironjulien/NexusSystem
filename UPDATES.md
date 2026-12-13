@@ -78,9 +78,9 @@ their output.
 | File | Content |
 |---|---|
 | `~\.nexus\status\nexussystem-update.json` | The last run's receipt, replaced at each run: state, products, `managerVersion` (the engine that ran), `durationMs`. |
-| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), and every installer run (`exit`, `ok`, `log`). Past 1 MB it becomes `history.1.jsonl`. A run skipped by the hourly pause writes no line. |
+| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), and every installer run (`exit`, `ok`, `log`). Past 1 MB it becomes `history.1.jsonl`. A run skipped by the hourly pause writes no line; a start refused because another run holds `maintenance.lock` writes a `skipped` line naming that run. |
 | `~\.nexus\nexussystem\maintenance\logs\` | Each product installer's output, named in the history; successful ones end in `.ok.log`. 20 are kept, failed or interrupted ones before successful ones. |
-| `~\.nexus\nexussystem\maintenance\errors.log` | What a run could not record elsewhere: a start refused because another run holds the lock (exit code 2), a receipt it could not write (exit code 1). |
+| `~\.nexus\nexussystem\maintenance\errors.log` | What a run could not record elsewhere: a receipt it could not write (exit code 1), a history line it could not append. |
 | `%LOCALAPPDATA%\Packages\julienpiron.fr.NexusSystem_yq2nr3sn86fpg\LocalCache\Local\NexusSystem\app.log` | The Store app's own error log (Windows redirects the app's `%LOCALAPPDATA%\NexusSystem\app.log` there; a development build run outside the package writes the latter). |
 
 ## Chrome extension

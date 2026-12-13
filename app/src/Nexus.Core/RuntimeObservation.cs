@@ -185,13 +185,19 @@ public static partial class RuntimeObservation
         if (!File.Exists(tokenFile)) return new LoadedEngines(versions.Distinct().ToList(), true, []);
         var token = File.ReadAllText(tokenFile).Trim();
         var bridge = Get(BrowserBridge.Api + "/api/status", token);
-        if (bridge?.Text("status") == "online" && bridge.Value.Text("version") is { } version && Semantic().IsMatch(version) && Runs(bridge, BridgeMode(), false))
+        var online = bridge?.Text("status") == "online" && bridge.Value.Text("version") is { } version && Semantic().IsMatch(version) && Runs(bridge, BridgeMode(), false);
+        if (online)
         {
-            versions.Add(version);
+            versions.Add(bridge!.Value.Text("version")!);
             if (installed is null || !string.Equals(bridge.Value.Text("fingerprint"), installed.Value.Text("fingerprint"), StringComparison.OrdinalIgnoreCase) ||
                 !Runs(bridge, BridgeMode(), true)) unknown = true;
         }
         else unknown = true;
+        // Chrome closed (the live bridge says so, with no extension connected): no extension runs, so none waits for a
+        // reload; Chrome loads the installed one at its next start. Until 2026-12-13 this counted as an unattested
+        // extension: every run with Chrome closed ended "pending" and reinstalled NexusBrowser the next hour (111 times).
+        if (online && BridgeSaysChromeClosed(bridge!.Value, processes))
+            return new LoadedEngines(versions.Distinct().ToList(), unknown, [], "Chrome is closed: its NexusBrowser extension loads the installed version at its next start.");
         // Ping is an authenticated read-only extension command with no AI/session identity. It neither takes tabs nor
         // changes focus. Its live response, not a package manifest, proves Chrome's version.
         var ping = Get(BrowserBridge.Api + "/api/command", token, """{"action":"ping","params":{},"timeout":3}""");
@@ -199,5 +205,16 @@ public static partial class RuntimeObservation
             ping.Value.Item("data")?.Text("version") is { } extension && Semantic().IsMatch(extension)) versions.Add(extension);
         else unknown = true;
         return new LoadedEngines(versions.Distinct().ToList(), unknown, []);
+    }
+
+    /// <summary>The bridge's own verdict (BrowserBridge.StateAsync's rule): no extension connected and Chrome not running.
+    /// An older bridge that does not say whether Chrome runs is answered by the process list. Chrome running without
+    /// its extension connected is not "closed": the extension stays unattested.</summary>
+    static bool BridgeSaysChromeClosed(JsonElement status, IReadOnlyList<ProcessInfo> processes)
+    {
+        if (status.Item("connected_clients") is not { ValueKind: JsonValueKind.Number } clients || !clients.TryGetInt32(out var count) || count != 0) return false;
+        return status.Item("chrome_running") is { ValueKind: JsonValueKind.True or JsonValueKind.False } chrome
+            ? !chrome.GetBoolean()
+            : !processes.Any(p => p.Name.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -38,7 +38,12 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override string ManagerVersion => Version;
     public override string ManagerSha256() => OwnSha;
     public override string? Token() => "fixture credential";
-    public override IReadOnlyList<string> FindAiApps() => Found;
+    public Action? DuringRun;
+    public override IReadOnlyList<string> FindAiApps()
+    {
+        DuringRun?.Invoke();
+        return Found;
+    }
     public override string? InstalledVersion(MaintenanceProduct product) => Installed.GetValueOrDefault(product.Key);
     public override string InstallationSource(MaintenanceProduct product) => Sources.GetValueOrDefault(product.Key, "unknown");
     public Dictionary<string, string> Missing = [];
@@ -101,8 +106,10 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         return Task.CompletedTask;
     }
 
+    /// <summary>No engine runs under any AI app (NexusWindows installed but unused).</summary>
+    public bool NothingRuns;
     public override LoadedEngines LoadedVersions(MaintenanceProduct product) =>
-        new([Loaded], false, [new LoadedConnection("codex", Loaded, null)]);
+        NothingRuns ? new([], false, []) : new([Loaded], false, [new LoadedConnection("codex", Loaded, null)]);
 }
 
 [Collection("bridge")]
@@ -424,6 +431,104 @@ public class MaintainerTests
         Assert.Empty(services.Downloads);
     }
 
+    // 2026-12-02 to 12-13: NexusWindows, installed and current but used by no AI app, ended "pending" at every run
+    // ("no running connection has attested activation yet"): nothing runs, so nothing waits for a reload.
+    [Fact]
+    public async Task AnInstalledProductThatNothingRunsIsCurrentNotPending()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { NothingRuns = true };
+        services.Installed["windows"] = "3.9.5";
+        var maintainer = new Maintainer(services);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var row = Row(profile);
+        Assert.Equal(("success", false, false), (row.GetProperty("state").GetString(), row.GetProperty("activationPending").GetBoolean(), row.GetProperty("retryable").GetBoolean()));
+        Assert.Equal("Published version installed; no running connection, the next one loads it.", row.GetProperty("message").GetString());
+        var route = row.GetProperty("profiles")[0];
+        Assert.Equal(("unknown", false), (route.GetProperty("state").GetString(), route.GetProperty("activationPending").GetBoolean()));
+        Assert.Equal(0, services.Installs);
+        // An older engine still running under the AI app stays pending: a real wait for a reload is never hidden.
+        (services.NothingRuns, services.Loaded) = (false, "3.9.4");
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal("pending", Row(profile).GetProperty("state").GetString());
+    }
+
+    // NexusBrowser with Chrome closed counted as an unattested extension: "pending", retryable, and its installer run
+    // again every hour (111 times until 2026-12-13), Browser alternating pending and success with Chrome open or closed.
+    [Fact]
+    public void ChromeClosedIsNoUnattestedExtension()
+    {
+        using var profile = new FakeProfile();
+        var exe = profile.Write(@"AppData\Local\NexusBrowser\versions\f\NexusBrowser.exe", "engine");
+        profile.Write(@"AppData\Local\NexusBrowser\current.json", JsonSerializer.Serialize(new { exe, fingerprint = "f1" }));
+        profile.Write(@".nexus\nexus-browser\bridge-token", "secret-token\n");
+        var status = "";
+        var port = 20000 + Random.Shared.Next(20000);
+        using var listener = new System.Net.HttpListener();
+        listener.Prefixes.Add($"http://localhost:{port}/");
+        listener.Start();
+        _ = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try { context = await listener.GetContextAsync(); } catch (System.Net.HttpListenerException) { return; } catch (ObjectDisposedException) { return; }
+                var (code, body) = context.Request.Url!.AbsolutePath switch
+                {
+                    "/health" => (200, """{"status":"ok","service":"nexus-browser","version":"2.40.7","pid":10,"fingerprint":"f1"}"""),
+                    "/api/status" => (200, status),
+                    _ => (503, "{}"),  // no extension answers the ping
+                };
+                context.Response.StatusCode = code;
+                await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(body), TestContext.Current.CancellationToken);
+                context.Response.Close();
+            }
+        }, TestContext.Current.CancellationToken);
+        var saved = (RuntimeObservation.DaemonApi, BrowserBridge.Api);
+        (RuntimeObservation.DaemonApi, BrowserBridge.Api) = ($"http://localhost:{port}", $"http://localhost:{port}");
+        try
+        {
+            List<ProcessInfo> processes = [new(10, 1, "NexusBrowser.exe", $"\"{exe}\" --http 16182", exe, null), new(11, 1, "NexusBrowser.exe", $"\"{exe}\" --bridge", exe, null)];
+            string Bridge(string chrome, int clients = 0) => $$"""{"status":"online","version":"2.40.7","fingerprint":"f1","pid":11,"connected_clients":{{clients}}{{chrome}}}""";
+            status = Bridge(""","chrome_running":false""");
+            var closed = RuntimeObservation.Observe(Browser, profile.Folders, processes);
+            Assert.Equal("2.40.7", Assert.Single(closed.Versions));
+            Assert.False(closed.Unknown);
+            Assert.StartsWith("Chrome is closed", closed.Absent);
+            // Chrome open without its extension connected: the extension stays unattested.
+            status = Bridge(""","chrome_running":true""");
+            var open = RuntimeObservation.Observe(Browser, profile.Folders, processes);
+            Assert.Equal((true, null), (open.Unknown, open.Absent));
+            // An older bridge that does not say: the process list answers.
+            status = Bridge("");
+            Assert.False(RuntimeObservation.Observe(Browser, profile.Folders, processes).Unknown);
+            Assert.True(RuntimeObservation.Observe(Browser, profile.Folders, [.. processes, new(12, 1, "chrome.exe", "chrome.exe", null, null)]).Unknown);
+        }
+        finally { (RuntimeObservation.DaemonApi, BrowserBridge.Api) = saved; listener.Stop(); }
+    }
+
+    // 2026-12-07 08:52: one unanswered connection to api.github.com failed the run, named only "(api.github.com:443)".
+    [Fact]
+    public async Task ATransientDownloadFailureIsRetriedAndNamedByItsUrl()
+    {
+        var pause = HttpRetry.Pause;
+        HttpRetry.Pause = TimeSpan.FromMilliseconds(1);
+        try
+        {
+            var url = new Uri("https://api.github.com/repos/pironjulien/NexusSystem/releases/latest");
+            var calls = 0;
+            Assert.Equal("ok", await HttpRetry.GetAsync(url, (_, _) => ++calls < 3 ? throw new HttpRequestException("no answer") : Task.FromResult("ok"), TestContext.Current.CancellationToken));
+            Assert.Equal(3, calls);
+            calls = 0;
+            var error = await Assert.ThrowsAsync<HttpRequestException>(() => HttpRetry.GetAsync<string>(url, (_, _) => { calls++; throw new TaskCanceledException("timeout"); }, TestContext.Current.CancellationToken));
+            Assert.Equal((3, $"GET {url} failed after 3 attempts: timeout"), (calls, error.Message));
+            calls = 0;
+            var missing = await Assert.ThrowsAsync<HttpRequestException>(() => HttpRetry.GetAsync<string>(url, (_, _) => { calls++; throw new HttpRequestException("gone", null, System.Net.HttpStatusCode.NotFound); }, TestContext.Current.CancellationToken));
+            Assert.Equal((1, System.Net.HttpStatusCode.NotFound, $"GET {url} failed: gone"), (calls, missing.StatusCode, missing.Message));
+        }
+        finally { HttpRetry.Pause = pause; }
+    }
+
     [Fact]
     public async Task ExclusionNetworkAndInstallerFailuresStayExplicit()
     {
@@ -739,7 +844,9 @@ public class MaintainerTests
         Assert.Equal(19, Directory.EnumerateFiles(folder, "*.log").Count());
     }
 
-    // A start refused by the lock and a receipt that could not be written ended without any trace.
+    // A start refused by the lock and a receipt that could not be written ended without any trace. The refused start
+    // then went to errors.log as an error (2026-12-13 14:43): it is the expected end of a start during a run, so it is
+    // a history line naming the run that holds the lock.
     [Fact]
     public async Task RunsThatCannotWriteTheirReceiptLeaveATrace()
     {
@@ -747,16 +854,32 @@ public class MaintainerTests
         var services = new FakeServices(profile.Folders);
         var maintainer = new Maintainer(services);
         var errors = MaintenanceUpdates.ErrorLogPath(profile.Folders);
+        var gate = Path.Combine(MaintenanceUpdates.Root(profile.Folders), "maintenance.lock");
         Directory.CreateDirectory(MaintenanceUpdates.Root(profile.Folders));
-        using (new FileStream(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "maintenance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        using (var held = new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
+        {
+            held.Write("""{"engine":"1.12.8","pid":4242,"mode":"forced","startedAt":"2026-12-13T13:41:37.0000000+00:00"}"""u8);
+            held.Flush();
             Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
-        Assert.Contains("another maintenance run holds maintenance.lock", File.ReadAllText(errors));
-        Assert.Contains("Engine 1.6.36", File.ReadAllText(errors));
+        }
+        using (new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))  // an engine before 1.12.8
+            Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(errors));
+        var skipped = History(profile);
+        Assert.All(skipped, line => Assert.Equal(("skipped", "1.6.36"), (line.GetProperty("state").GetString(), line.GetProperty("engine").GetString())));
+        Assert.Contains("the forced run of engine 1.12.8 (process 4242, started 2026-12-13T13:41:37.0000000+00:00) holds maintenance.lock. Exit code 2.",
+            skipped[0].GetProperty("message").GetString());
+        Assert.Contains("another run (an engine that does not name itself) holds maintenance.lock", skipped[1].GetProperty("message").GetString());
 
+        // A run names itself in the lock while it holds it.
+        string? holder = null;
+        services.DuringRun = () => holder = Maintainer.LockHolder(gate);
+        await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken);
+        Assert.Equal($"the current run of engine 1.6.36 (process {Environment.ProcessId}, started ", holder![..^34]);
         services.StatusFailure = true;
         Assert.Equal(1, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Contains("could not be written", File.ReadAllText(errors));
-        var line = Assert.Single(History(profile));
+        var line = History(profile)[^1];
         Assert.Contains("held by another program", line.GetProperty("statusError").GetString());
     }
 

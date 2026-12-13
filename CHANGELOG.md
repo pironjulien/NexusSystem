@@ -8,6 +8,21 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.8] - 2026-12-13
+
+### Fixed
+- Maintenance no longer ends "pending" at every hourly run for a product nothing runs: an installed NexusWindows that
+  no AI app runs, and NexusBrowser while Chrome is closed (its live bridge says so), are current, since no session
+  keeps an older engine and their next start loads the installed files. NexusBrowser's installer is no longer run
+  again every hour while Chrome is closed (111 runs that changed nothing on one PC). An older or unattested engine
+  that does run still leaves the product pending, and Chrome running without its extension connected still does too.
+- A start refused because another run holds `maintenance.lock` is no longer written to `errors.log` as an error: it
+  is a `skipped` line of the history naming the run that holds the lock (engine, process, mode, start time), which
+  each run now writes into the lock file while it holds it.
+- Downloads from GitHub (latest release, checksums, files, build provenance) are retried twice after a transient
+  failure (no answer, a timeout, a server error or a rate limit), and a failure that remains names the URL it
+  requested instead of only the host.
+
 ## [app 1.0.26.0] - 2026-12-11
 
 ### Security
@@ -1618,7 +1633,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.8...HEAD
+[1.12.8]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.8
 [app 1.0.26.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.7
 [1.12.7]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...v1.12.7
 [1.12.6]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...v1.12.6

@@ -18,14 +18,36 @@ public sealed partial class Maintainer(MaintenanceServices services)
         var root = MaintenanceUpdates.Root(Folders);
         Directory.CreateDirectory(root);
         // The file lock is released by Windows even after an interrupted run. No stale lock heuristics or process kills.
+        // Readable while held (FileShare.Read, never writable): it names the run holding it.
+        var lockPath = Path.Combine(root, "maintenance.lock");
         FileStream gate;
-        try { gate = new FileStream(Path.Combine(root, "maintenance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-        catch (IOException error)
+        try { gate = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
+        catch (IOException)
         {
-            // Another run holds the lock: this start ends without a receipt of its own, but not without a trace.
-            services.Errors.Write($"Engine {services.ManagerVersion} (process {Environment.ProcessId}) did not run: another maintenance run holds maintenance.lock ({error.GetType().Name}). Exit code 2.");
+            // Another run holds the lock: the expected outcome of a start during a run (the hourly task while a forced
+            // run works), recorded in the history, not in errors.log (it was an "error" there until 2026-12-13).
+            services.AppendHistory(new MaintenanceReceipt
+            {
+                ManagerVersion = services.ManagerVersion, State = "skipped", DurationMs = 0,
+                Message = $"Not run (process {Environment.ProcessId}): {LockHolder(lockPath)} holds maintenance.lock. Exit code 2.",
+            }.ToHistoryLine(null));
             return 2;
         }
+        try
+        {
+            gate.SetLength(0);
+            using (var holder = new Utf8JsonWriter(gate))
+            {
+                holder.WriteStartObject();
+                holder.WriteString("engine", services.ManagerVersion);
+                holder.WriteNumber("pid", Environment.ProcessId);
+                holder.WriteString("mode", current ? "current" : force ? "forced" : "hourly");
+                holder.WriteString("startedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                holder.WriteEndObject();
+            }
+            gate.Flush();
+        }
+        catch (IOException) { /* the lock still holds; only its name is missing */ }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var work = Path.Combine(root, $"run-{Environment.ProcessId}");
         var state = new MaintenanceReceipt { ManagerVersion = services.ManagerVersion };
@@ -147,6 +169,24 @@ public sealed partial class Maintainer(MaintenanceServices services)
         if (bootstrap is not null) return await services.RunEngineAsync(bootstrap, cancel).ConfigureAwait(false);
         if (statusError is not null) return 1;
         return result ?? state.State switch { "failed" => 1, "pending" => 2, _ => 0 };
+    }
+
+    /// <summary>The run holding maintenance.lock, as it wrote itself there: engine, process, mode and start.</summary>
+    public static string LockHolder(string lockPath)
+    {
+        try
+        {
+            using var stream = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            using var holder = JsonDocument.Parse(reader.ReadToEnd());
+            var run = holder.RootElement;
+            return $"the {run.Text("mode") ?? "unnamed"} run of engine {run.Text("engine") ?? "?"} (process {run.Item("pid")?.ToString() ?? "?"}, started {run.Text("startedAt") ?? "?"})";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            // An engine older than 1.12.8 holds the lock unreadable and does not name itself.
+            return "another run (an engine that does not name itself)";
+        }
     }
 
     bool AutoUpdateDisabled()
@@ -305,6 +345,14 @@ public sealed partial class Maintainer(MaintenanceServices services)
                                 route.State = "runtime-verified";
                                 route.Reason = "The host owns a matching running engine; guide loading in existing chats remains unknown.";
                             }
+                            else if (connections.Count == 0)
+                            {
+                                // No engine runs under this AI app: no session keeps an older one, so nothing waits for a
+                                // reload; its next start loads the installed files. Until 2026-12-13 this was "pending"
+                                // at every run while NexusWindows was simply not used (from 2026-12-02).
+                                route.State = "unknown";
+                                route.Reason = "No engine runs under this AI app; its next start loads the installed version.";
+                            }
                             else
                             {
                                 route.ActivationPending = true;
@@ -320,14 +368,16 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         }
                         else if (loaded.Versions.Count == 0)
                         {
-                            (row.State, row.ActivationPending, row.Retryable) = ("pending", true, browserRetry);
-                            row.Message = "Installed; no running connection has attested activation yet.";
+                            // Nothing runs, so nothing older is kept running: the next start loads the installed files.
+                            row.State = "success";
+                            row.Message = "Published version installed; no running connection, the next one loads it.";
                         }
                         else
                         {
                             row.State = "success";
                             row.Message = "Published version installed; observed running engine versions match. Guide loading in existing chats is not attested.";
                         }
+                        if (loaded.Absent is { } absent && row.State == "success") row.Message += $" {absent}";
                         if (active.Any(p => p.ActivationPending))
                         {
                             row.ActivationPending = true;

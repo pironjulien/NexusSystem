@@ -243,8 +243,10 @@ public sealed record MaintenanceOptions(bool Current, bool Force, TestRelease? T
             ? Path.GetFullPath(value).TrimEnd('\\', '/') : null;
 }
 
-/// <summary>The running engines a product's AI connections use, as observed (never inferred from installed files).</summary>
-public sealed record LoadedEngines(IReadOnlyList<string> Versions, bool Unknown, IReadOnlyList<LoadedConnection> Agents);
+/// <summary>The running engines a product's AI connections use, as observed (never inferred from installed files).
+/// <paramref name="Absent"/> names a component that is not running at all (Chrome closed): nothing of it waits for a
+/// reload, its next start loads the installed files; it is neither unknown nor pending.</summary>
+public sealed record LoadedEngines(IReadOnlyList<string> Versions, bool Unknown, IReadOnlyList<LoadedConnection> Agents, string? Absent = null);
 
 public sealed record LoadedConnection(string Agent, string? Version, string? ProcessStartUtc);
 

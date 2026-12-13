@@ -182,16 +182,20 @@ public partial class MaintenanceServices(UserFolders folders)
         }
         catch (HttpRequestException) { /* the API below */ }
         catch (TaskCanceledException) when (!cancel.IsCancellationRequested) { /* the API below */ }
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"https://api.github.com/repos/{Owner}/{repository}/releases/latest"));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        using var answer = await Http.Value.SendAsync(request, cancel).ConfigureAwait(false);
-        answer.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(cancel).ConfigureAwait(false));
+        var body = await HttpRetry.GetAsync(new Uri($"https://api.github.com/repos/{Owner}/{repository}/releases/latest"), async (url, token) =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            using var answer = await Http.Value.SendAsync(request, token).ConfigureAwait(false);
+            answer.EnsureSuccessStatusCode();
+            return await answer.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+        }, cancel).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(body);
         return document.RootElement.Text("tag_name") ?? throw new InvalidDataException($"{repository} has no published release.");
     }
 
     static async Task<string> ManifestAsync(string repository, string tag, CancellationToken cancel) =>
-        await Http.Value.GetStringAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/SHA256SUMS.txt"), cancel).ConfigureAwait(false);
+        await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/SHA256SUMS.txt"), Http.Value.GetStringAsync, cancel).ConfigureAwait(false);
 
     /// <summary>A product's installer (get.ps1) of its latest release, checked against that release's checksums and
     /// its build provenance.</summary>
@@ -239,7 +243,7 @@ public partial class MaintenanceServices(UserFolders folders)
 
     static async Task DownloadVerifiedAsync(string repository, string tag, string name, string file, string expected, CancellationToken cancel)
     {
-        var bytes = await Http.Value.GetByteArrayAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), cancel).ConfigureAwait(false);
+        var bytes = await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), Http.Value.GetByteArrayAsync, cancel).ConfigureAwait(false);
         if (!Convert.ToHexStringLower(SHA256.HashData(bytes)).Equals(expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for {name} of {repository} {tag}: the download is not the published file.");
         // The build provenance too, always and before the file exists on disk (Provenance: the release's own Sigstore
