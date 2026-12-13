@@ -27,6 +27,17 @@ catalogue on nexus-browser 2.40.8.
   failure (no answer, a timeout, a server error or a rate limit), and a failure that remains names the URL it
   requested instead of only the host.
 
+## [app 1.0.27.0] - 2026-12-13
+
+### Changed
+- Installs the NexusSystem 1.12.9 maintenance engine: its hourly run no longer ends "pending" for a product nothing
+  runs (NexusWindows when no AI app uses it, NexusBrowser while Chrome is closed), and it no longer reinstalls
+  NexusBrowser every hour while Chrome is closed.
+
+### Fixed
+- When the app checks the maintenance engine's build provenance, its download from GitHub is retried after a
+  temporary network failure, and a failure that remains names the address it requested.
+
 ## [app 1.0.26.0] - 2026-12-11
 
 ### Security
@@ -1639,6 +1650,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...HEAD
 [1.12.9]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.9
+[app 1.0.27.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.9
 [app 1.0.26.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.7
 [1.12.7]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...v1.12.7
 [1.12.6]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...v1.12.6

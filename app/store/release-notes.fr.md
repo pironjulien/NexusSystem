@@ -6,6 +6,17 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.27.0] - 2026-12-13
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.9 : son passage horaire ne finit plus « en attente » pour un
+  produit que rien n'exécute (NexusWindows quand aucune appli d'IA ne l'utilise, NexusBrowser quand Chrome est fermé),
+  et il ne réinstalle plus NexusBrowser toutes les heures quand Chrome est fermé.
+
+### Corrigé
+- Quand l'appli vérifie la provenance de build du moteur de maintenance, son téléchargement depuis GitHub est retenté
+  après une panne réseau passagère, et un échec qui persiste nomme l'adresse demandée.
+
 ## [app 1.0.26.0] - 2026-12-11
 
 ### Sécurité
