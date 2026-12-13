@@ -858,16 +858,16 @@ public class MaintainerTests
         Directory.CreateDirectory(MaintenanceUpdates.Root(profile.Folders));
         using (var held = new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
         {
-            held.Write("""{"engine":"1.12.8","pid":4242,"mode":"forced","startedAt":"2026-12-13T13:41:37.0000000+00:00"}"""u8);
+            held.Write("""{"engine":"1.12.9","pid":4242,"mode":"forced","startedAt":"2026-12-13T13:41:37.0000000+00:00"}"""u8);
             held.Flush();
             Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         }
-        using (new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))  // an engine before 1.12.8
+        using (new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))  // an engine before 1.12.9
             Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.False(File.Exists(errors));
         var skipped = History(profile);
         Assert.All(skipped, line => Assert.Equal(("skipped", "1.6.36"), (line.GetProperty("state").GetString(), line.GetProperty("engine").GetString())));
-        Assert.Contains("the forced run of engine 1.12.8 (process 4242, started 2026-12-13T13:41:37.0000000+00:00) holds maintenance.lock. Exit code 2.",
+        Assert.Contains("the forced run of engine 1.12.9 (process 4242, started 2026-12-13T13:41:37.0000000+00:00) holds maintenance.lock. Exit code 2.",
             skipped[0].GetProperty("message").GetString());
         Assert.Contains("another run (an engine that does not name itself) holds maintenance.lock", skipped[1].GetProperty("message").GetString());
 

@@ -184,7 +184,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
-            // An engine older than 1.12.8 holds the lock unreadable and does not name itself.
+            // An engine older than 1.12.9 holds the lock unreadable and does not name itself.
             return "another run (an engine that does not name itself)";
         }
     }

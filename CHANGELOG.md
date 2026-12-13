@@ -8,7 +8,11 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
-## [1.12.8] - 2026-12-13
+## [1.12.9] - 2026-12-13
+
+v1.12.8 was tagged but not published: its clean-runner installation check refused it because NexusBrowser 2.40.8
+was released while the catalogue at that tag still pinned 2.40.7. 1.12.9 carries the same changes, with the
+catalogue on nexus-browser 2.40.8.
 
 ### Fixed
 - Maintenance no longer ends "pending" at every hourly run for a product nothing runs: an installed NexusWindows that
@@ -1633,8 +1637,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.8...HEAD
-[1.12.8]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.8
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...HEAD
+[1.12.9]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.9
 [app 1.0.26.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.7
 [1.12.7]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...v1.12.7
 [1.12.6]: https://github.com/pironjulien/NexusSystem/compare/v1.12.4...v1.12.6
