@@ -283,6 +283,8 @@ public class CatalogTests
             ["PostToolUse"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["PostToolUseFailure"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["Stop"] = (null, "--edit-guard claude --finish-session"),
+            // NexusRelay 1.18.15: an interrupted turn (Claude Code 2.1.335) releases the leases as Stop does.
+            ["Interrupt"] = (null, "--edit-guard claude --finish-session"),
             ["SessionEnd"] = (null, "--edit-guard claude --finish-session"),
             ["SessionStart"] = (null, "--notice"),
             ["UserPromptSubmit"] = (null, "--notice"),
