@@ -67,6 +67,10 @@ pwsh app/tools/pin-plugin.ps1 -Name nexus-<product> -Product <Product> -Tag vX.Y
 
 NexusKeypad's plugin folder is `connecteurs/` (its `plugin/` is the Logitech plugin): add `-Path connecteurs`.
 
+The [`catalog`](.github/workflows/catalog.yml) workflow turns red, at every push here and every hour, while a product
+has a stable release the catalogs do not pin yet (`app/tools/check-catalog.ps1`, which also runs by hand): it prints
+the exact `pin-plugin.ps1` line to run. A workflow cannot pin by itself: `main` takes no push from a workflow.
+
 On the user's PC, do not wait for the hourly maintenance: once the stable release is published, run the task's
 engine at once, forced past its hourly check (`$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0];
 (Start-Process $a.Execute -ArgumentList ("$($a.Arguments) --force".Trim()) -Wait -PassThru).ExitCode`; the task alone

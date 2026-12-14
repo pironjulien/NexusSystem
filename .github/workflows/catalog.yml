@@ -1,0 +1,29 @@
+# Catalog: red when a product has a stable release that the plugin catalogs (Claude Code, Codex) do not pin yet, so a
+# forgotten "pin the stable plugin in both catalogs" (RELEASING.md) shows at once instead of leaving the AI apps on the
+# old plugin. Reads public release data only; the fix it prints is app/tools/pin-plugin.ps1, pushed by an AI or the user
+# (main takes no direct push from a workflow).
+name: Catalog
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned:
+    if: github.repository == 'pironjulien/NexusSystem'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every published release is pinned
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./app/tools/check-catalog.ps1
