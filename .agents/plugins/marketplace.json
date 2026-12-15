@@ -52,7 +52,7 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusRelay.git",
         "path": "plugin",
-        "ref": "v1.18.27"
+        "ref": "v1.19.0"
       },
       "policy": {
         "installation": "AVAILABLE",
