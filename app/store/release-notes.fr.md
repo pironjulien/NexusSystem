@@ -6,6 +6,14 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.28.0] - 2026-12-16
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.10 : la mise à jour d'un plugin Nexus dans Codex n'échoue plus
+  quand l'un de ses fichiers est brièvement utilisé (par l'appli Codex ou un antivirus) ; la maintenance attend
+  quelques secondes et réessaie. Une étape Codex qui échoue encore dit pourquoi dans l'historique et le journal de la
+  maintenance.
+
 ## [app 1.0.27.0] - 2026-12-13
 
 ### Modifié

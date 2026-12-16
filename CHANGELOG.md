@@ -41,6 +41,13 @@ catalogue on nexus-browser 2.40.8.
   failure (no answer, a timeout, a server error or a rate limit), and a failure that remains names the URL it
   requested instead of only the host.
 
+## [app 1.0.28.0] - 2026-12-16
+
+### Changed
+- Installs the NexusSystem 1.12.10 maintenance engine: refreshing a Nexus plugin in Codex no longer fails when one of
+  its files is briefly in use (by the Codex app or an antivirus); maintenance waits a few seconds and tries again. A
+  Codex step that still fails now says why in the maintenance history and log.
+
 ## [app 1.0.27.0] - 2026-12-13
 
 ### Changed
@@ -1665,6 +1672,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...HEAD
 [1.12.10]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...v1.12.10
 [1.12.9]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.9
+[app 1.0.28.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.10
 [app 1.0.27.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.9
 [app 1.0.26.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.7
 [1.12.7]: https://github.com/pironjulien/NexusSystem/compare/v1.12.6...v1.12.7
