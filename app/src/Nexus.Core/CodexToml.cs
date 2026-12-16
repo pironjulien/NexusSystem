@@ -354,6 +354,9 @@ public static partial class CodexToml
                 {
                     if (!Path.IsPathRooted(commandPath)) return false;
                     var folder = Path.GetFullPath(Path.GetDirectoryName(commandPath)!);
+                    // 2.40.17+: the fixed launcher %LOCALAPPDATA%\NexusBrowser\NexusBrowser.exe, stable across updates.
+                    if (string.Equals(folder, Path.GetFullPath(Path.Combine(folders.LocalAppData, "NexusBrowser")), StringComparison.OrdinalIgnoreCase))
+                        return true;
                     var versions = Path.GetFullPath(Path.Combine(folders.LocalAppData, "NexusBrowser", "versions"));
                     return string.Equals(Path.GetDirectoryName(folder), versions, StringComparison.OrdinalIgnoreCase) &&
                         BrowserVersionFolder().IsMatch(Path.GetFileName(folder));

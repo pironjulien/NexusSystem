@@ -1063,6 +1063,12 @@ public class CodexTomlTests
         Assert.True(CodexToml.IsOwnedServer("[mcp_servers.nexus-android]\ncommand = \"uvx\"\nargs = [\"nexus-android==1.2.3\"]\n", "nexus-android", profile.Folders));
         Assert.False(CodexToml.IsOwnedServer("[mcp_servers.nexus-android]\ncommand = \"uvx\"\nargs = [\"nexus-android\"]\n[mcp_servers.nexus-android.env]\nX = \"1\"\n", "nexus-android", profile.Folders));
         Assert.False(CodexToml.IsOwnedServer("[mcp_servers.nexus-android]\ncommand = \"docker\"\nargs = [\"run\"]\n", "nexus-android", profile.Folders));
+        // NexusBrowser: its fixed launcher (2.40.17+) and a release folder are its own; another NexusBrowser.exe is not.
+        static string Browser(string exe) => $"[mcp_servers.nexus-browser]\ncommand = '{exe}'\nargs = [\"--mcp\"]\n[mcp_servers.nexus-browser.env]\nNEXUS_BROWSER_AGENT = \"Codex\"\n";
+        var browser = Path.Combine(profile.Folders.LocalAppData, "NexusBrowser");
+        Assert.True(CodexToml.IsOwnedServer(Browser(Path.Combine(browser, "NexusBrowser.exe")), "nexus-browser", profile.Folders));
+        Assert.True(CodexToml.IsOwnedServer(Browser(Path.Combine(browser, "versions", "d83ae119053624dc", "NexusBrowser.exe")), "nexus-browser", profile.Folders));
+        Assert.False(CodexToml.IsOwnedServer(Browser(Path.Combine(profile.Root, "elsewhere", "NexusBrowser.exe")), "nexus-browser", profile.Folders));
     }
 }
 
