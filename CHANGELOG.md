@@ -8,11 +8,19 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.12] - 2026-12-16
+
+### Fixed
+- Codex: a direct NexusBrowser declaration naming its fixed launcher (`%LOCALAPPDATA%\NexusBrowser\NexusBrowser.exe`,
+  NexusBrowser 2.40.17 and later) is recognised as the installer's own, like one naming a release folder, so it is
+  replaced by the catalog plugin instead of being kept as the user's.
+
 ## [app 1.0.30.0] - 2026-12-16
 
 ### Changed
 - Built on Windows App SDK 2.7.2 and the Windows SDK build tools 10.0.28000.3231, Microsoft's latest releases of the
   app's Windows foundation.
+- Installs the NexusSystem 1.12.12 maintenance engine.
 
 ## [1.12.11] - 2026-12-16
 
@@ -1694,8 +1702,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...HEAD
-[app 1.0.30.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.11
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.12...HEAD
+[1.12.12]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...v1.12.12
+[app 1.0.30.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.12
 [1.12.11]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...v1.12.11
 [app 1.0.29.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.11
 [1.12.10]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...v1.12.10

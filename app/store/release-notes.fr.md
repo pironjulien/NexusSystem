@@ -11,6 +11,7 @@ ou dépasse 1 500 caractères.
 ### Modifié
 - Construite sur Windows App SDK 2.7.2 et les outils de compilation du SDK Windows 10.0.28000.3231, les dernières
   versions de la base Windows de l'appli publiées par Microsoft.
+- Installe le moteur de maintenance NexusSystem 1.12.12.
 
 ## [app 1.0.29.0] - 2026-12-16
 
