@@ -25,9 +25,7 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 ### Changed
 - "Install with Antigravity" opens Antigravity and copies the request for you to paste in its agent (Ctrl+V), instead
   of typing it into its chat box through a debugging port: Antigravity offers no supported way to prepare a message.
-- Installs the NexusSystem 1.12.11 maintenance engine: refreshing a Nexus plugin in Codex no longer fails when one of
-  its files is briefly in use (by the Codex app or an antivirus), and a Codex step that still fails says why in the
-  maintenance history and log. 1.0.28.0, which brought this, was withdrawn from certification for this version.
+- Installs the NexusSystem 1.12.11 maintenance engine.
 
 ## [1.12.10] - 2026-12-16
 
