@@ -8,6 +8,12 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.30.0] - 2026-12-16
+
+### Changed
+- Built on Windows App SDK 2.7.2 and the Windows SDK build tools 10.0.28000.3231, Microsoft's latest releases of the
+  app's Windows foundation.
+
 ## [1.12.11] - 2026-12-16
 
 ### Removed
@@ -1689,6 +1695,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...HEAD
+[app 1.0.30.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.11
 [1.12.11]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...v1.12.11
 [app 1.0.29.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.11
 [1.12.10]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...v1.12.10

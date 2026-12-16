@@ -6,6 +6,12 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.30.0] - 2026-12-16
+
+### Modifié
+- Construite sur Windows App SDK 2.7.2 et les outils de compilation du SDK Windows 10.0.28000.3231, les dernières
+  versions de la base Windows de l'appli publiées par Microsoft.
+
 ## [app 1.0.29.0] - 2026-12-16
 
 ### Modifié
