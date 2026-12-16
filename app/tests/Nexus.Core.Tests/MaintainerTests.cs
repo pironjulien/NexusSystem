@@ -732,6 +732,72 @@ public class MaintainerTests
         Assert.Equal(PluginMaintenance.CodexCatalogue.Failed, Classify("""{"marketplaces":[{"name":"nexus-plugins"},{"name":"nexus-plugins"}]}""").Item1);
     }
 
+    // Codex 0.178's own words when a file of the plugin's cache entry is open elsewhere (2026-12-16, reproduced).
+    const string CodexBusy = "Error: failed to back up plugin cache entry: Accès refusé. (os error 5)\n\nCaused by:\n    0: failed to back up plugin cache entry: Accès refusé. (os error 5)\n    1: Accès refusé. (os error 5)\n";
+
+    [Fact]
+    public void ACodexCacheEntryInUseIsWaitedOutAndEveryFailureSaysWhy()
+    {
+        // Windows' real refusal: a folder holding a file open elsewhere cannot be renamed, which Codex does to set
+        // the old entry aside. The holder lets go during the first wait, as the Codex app or an antivirus does.
+        using var profile = new FakeProfile("cache\\3.20.9");
+        var entry = Path.Combine(profile.Root, "cache", "3.20.9");
+        File.WriteAllText(Path.Combine(entry, "SKILL.md"), "guide");
+        using var holder = new FileStream(Path.Combine(entry, "SKILL.md"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var (log, waits) = (new List<string>(), new List<TimeSpan>());
+        var codex = new CodexCommands("codex.exe", log.Add, _ =>
+        {
+            try { Directory.Move(entry, entry + ".bak"); Directory.Move(entry + ".bak", entry); return (0, "{}", ""); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return (1, "", CodexBusy); }
+        }, wait => { waits.Add(wait); holder.Dispose(); });
+        Assert.Equal(0, codex.Run(["plugin", "add", "nexus-windows@nexus-plugins", "--json"]).Code);
+        Assert.Equal([TimeSpan.FromSeconds(1)], waits);
+        Assert.Equal(["codex plugin add nexus-windows@nexus-plugins: exit code 1: failed to back up plugin cache entry: Accès refusé. (os error 5); a file of the Codex folder is in use, attempt 2 in 1 s"], log);
+
+        // Still in use after every wait: the failure stands with Codex's own explanation; other failures are not retried.
+        (log, waits) = ([], []);
+        var calls = 0;
+        var busy = new CodexCommands("codex.exe", log.Add, _ => { calls++; return (1, "", CodexBusy); }, waits.Add).Run(["plugin", "add", "x@nexus-plugins", "--json"]);
+        Assert.Equal((5, 1), (calls, busy.Code));
+        Assert.Equal(CodexCommands.BusyWaits, waits);
+        Assert.Equal(5, log.Count);
+        Assert.Equal("codex plugin add x@nexus-plugins: exit code 1: failed to back up plugin cache entry: Accès refusé. (os error 5)",
+            CodexCommands.Describe(["plugin", "add", "x@nexus-plugins", "--json"], busy));
+        (log, calls) = ([], 0);
+        var offline = new CodexCommands("codex.exe", log.Add, _ => { calls++; return (1, "", "fatal: unable to access 'https://github.com/': Could not resolve host\n"); }, waits.Add)
+            .Run(["plugin", "marketplace", "upgrade", "nexus-plugins", "--json"]);
+        Assert.Equal(1, calls);
+        Assert.Equal(["codex plugin marketplace upgrade nexus-plugins: exit code 1: fatal: unable to access 'https://github.com/': Could not resolve host"], log);
+        Assert.False(CodexCommands.Busy((0, "", CodexBusy)));
+    }
+
+    [Fact]
+    public void ACodexPluginThatIsNotInstalledSaysWhatIsMissing()
+    {
+        using var profile = new FakeProfile();
+        var folders = profile.Folders;
+        var cache = Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", "nexus-plugins", "nexus-windows", "3.20.9");
+        string Answer(string path) => JsonSerializer.Serialize(new { pluginId = "nexus-windows@nexus-plugins", installedPath = path });
+        Assert.Equal("its answer is not JSON", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", "WARNING: x", folders));
+        Assert.Equal("it answered for other@nexus-plugins", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", """{"pluginId":"other@nexus-plugins"}""", folders));
+        Assert.Equal("it named no installed folder", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", """{"pluginId":"nexus-windows@nexus-plugins"}""", folders));
+        Assert.EndsWith("config.toml does not exist", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
+        Directory.CreateDirectory(Path.GetDirectoryName(folders.CodexConfig)!);
+        File.WriteAllText(folders.CodexConfig, "[plugins.\"nexus-windows@nexus-plugins\"]\nenabled = false\n");
+        Assert.EndsWith("config.toml has the plugin disabled, not enabled", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
+        File.WriteAllText(folders.CodexConfig, "[plugins.\"nexus-windows@nexus-plugins\"]\nenabled = true\n");
+        Assert.Equal($"its folder {cache} does not exist", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
+        Directory.CreateDirectory(Path.Combine(cache, ".codex-plugin"));
+        File.WriteAllText(Path.Combine(cache, ".codex-plugin", "plugin.json"), """{"name":"nexus-windows","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
+        Assert.EndsWith(@"skills\nexus-windows\SKILL.md is missing", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
+        Directory.CreateDirectory(Path.Combine(cache, "skills", "nexus-windows"));
+        File.WriteAllText(Path.Combine(cache, "skills", "nexus-windows", "SKILL.md"), "guide");
+        Assert.EndsWith(".codex-mcp.json is missing", PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
+        File.WriteAllText(Path.Combine(cache, ".codex-mcp.json"), "{}");
+        Assert.Null(PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
+        Assert.True(PluginMaintenance.CodexPluginInstalled("nexus-windows", folders));
+    }
+
     [Fact]
     public void TheCommandLineAcceptsTheTestReleaseOnlyWhole()
     {

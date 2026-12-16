@@ -193,13 +193,12 @@ public partial class PackServices(UserFolders folders, IPackOutput output, bool 
     public virtual int InstallCodexPlugin(PackInstaller pack, string cli, string name) => pack.Step($"Codex: {name} tools and guide", () =>
     {
         var id = $"{name}@{Declarations.Marketplace}";
-        var run = RunCaptured(cli, ["plugin", "add", id, "--json"]);
+        // A cache entry in use is waited out, as in maintenance (CodexCommands).
+        var run = new CodexCommands(cli, text => pack.Message(text, PackColor.Yellow), arguments => RunCaptured(cli, arguments)).Run(["plugin", "add", id, "--json"]);
         if (run.Output.Trim().Length > 0) pack.Message(run.Output.TrimEnd());
         if (run.Code != 0) return run.Code;
-        using var installed = JsonDocument.Parse(run.Output);
-        if (installed.RootElement.Text("pluginId") != id || installed.RootElement.Text("installedPath") is not { Length: > 0 } path ||
-            !PluginMaintenance.CodexPluginInstalled(name, path, Folders))
-            throw new InvalidOperationException("Codex did not return an installed plugin with its MCP declaration and guide.");
+        if (PluginMaintenance.CodexPluginAdded(id, run.Output, Folders) is { } problem)
+            throw new InvalidOperationException($"Codex did not return an installed plugin with its MCP declaration and guide: {problem}.");
         ApproveHooks(pack, cli, id, name, "of this version");
         return 0;
     });

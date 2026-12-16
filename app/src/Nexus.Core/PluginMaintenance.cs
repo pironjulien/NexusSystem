@@ -27,7 +27,10 @@ public static partial class PluginMaintenance
             if (route.Key == "codex")
             {
                 var cli = CodexCli(folders) ?? throw new InvalidOperationException("The signed Codex CLI is unavailable; no configuration was replaced.");
-                var (source, origin) = CodexMarketplace(cli, folders, testCatalog);
+                // Every Codex command that fails says why in errors.log (each attempt) and in the product's message.
+                var log = new ErrorLog(MaintenanceUpdates.ErrorLogPath(folders));
+                var codex = new CodexCommands(cli, text => log.Info($"{product.Key}: {text}"));
+                var (source, origin, failure) = CodexMarketplace(codex, folders, testCatalog);
                 if (source == CodexCatalogue.Other)
                 {
                     // The user's own catalogue (a local folder, another repository): kept and reported, never failed.
@@ -35,11 +38,11 @@ public static partial class PluginMaintenance
                     route.Reason = $"Codex's {Declarations.Marketplace} catalogue comes from {origin}, not the official repository: it is preserved and not refreshed by maintenance.";
                     continue;
                 }
-                if (source == CodexCatalogue.Failed) throw new InvalidOperationException("Codex catalogue refresh failed.");
-                if (!CodexPlugin(cli, plugin, folders)) throw new InvalidOperationException("Codex plugin refresh failed.");
-                var (code, output, _) = MaintenanceServices.Run(cli, ["plugin", "list", "--json"]);
-                if (code != 0) throw new InvalidOperationException("Codex could not report its installed plugin.");
-                using var listed = JsonDocument.Parse(output);
+                if (source == CodexCatalogue.Failed) throw new InvalidOperationException($"Codex catalogue refresh failed ({failure}).");
+                if (CodexPlugin(codex, plugin, folders) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
+                var list = codex.Run(["plugin", "list", "--json"]);
+                if (list.Code != 0) throw new InvalidOperationException($"Codex could not report its installed plugin ({CodexCommands.Describe(["plugin", "list", "--json"], list)}).");
+                using var listed = JsonDocument.Parse(list.Output);
                 var entry = listed.RootElement.Item("installed") is { ValueKind: JsonValueKind.Array } installed
                     ? installed.EnumerateArray().FirstOrDefault(e => e.Text("pluginId") == id || e.Text("id") == id) : default;
                 route.PluginVersion = entry.ValueKind == JsonValueKind.Object ? entry.Item("version")?.ToString() : null;
@@ -106,33 +109,59 @@ public static partial class PluginMaintenance
     /// Codex's Nexus marketplace, added once from the official repository and upgraded. Another source is kept
     /// (Other); the test release's local catalogue is read in place by Codex, as get-nexus.ps1 leaves it.
     /// </summary>
-    static (CodexCatalogue Source, string? Origin) CodexMarketplace(string cli, UserFolders folders, string? testCatalog)
+    static (CodexCatalogue Source, string? Origin, string? Failure) CodexMarketplace(CodexCommands codex, UserFolders folders, string? testCatalog)
     {
-        var (code, output, _) = MaintenanceServices.Run(cli, ["plugin", "marketplace", "list", "--json"]);
-        if (code != 0) return (CodexCatalogue.Failed, null);
-        using var listed = JsonDocument.Parse(output);
+        string[] list = ["plugin", "marketplace", "list", "--json"];
+        var run = codex.Run(list);
+        if (run.Code != 0) return (CodexCatalogue.Failed, null, CodexCommands.Describe(list, run));
+        using var listed = JsonDocument.Parse(run.Output);
         var (source, origin) = ClassifyCodexCatalogue(listed.RootElement, testCatalog);
-        if (source is CodexCatalogue.Failed or CodexCatalogue.Other) return (source, origin);
-        if (source == CodexCatalogue.Missing && MaintenanceServices.Run(cli, ["plugin", "marketplace", "add", Catalog, "--json"]).Code != 0)
-            return (CodexCatalogue.Failed, null);
-        if (source != CodexCatalogue.TestCatalog &&
-            MaintenanceServices.Run(cli, ["plugin", "marketplace", "upgrade", Declarations.Marketplace, "--json"]).Code != 0) return (CodexCatalogue.Failed, origin);
+        if (source == CodexCatalogue.Failed) return (source, origin, $"Codex lists several {Declarations.Marketplace} catalogues; none was replaced");
+        if (source == CodexCatalogue.Other) return (source, origin, null);
+        string[] add = ["plugin", "marketplace", "add", Catalog, "--json"];
+        if (source == CodexCatalogue.Missing && codex.Run(add) is { Code: not 0 } added)
+            return (CodexCatalogue.Failed, null, CodexCommands.Describe(add, added));
+        string[] upgrade = ["plugin", "marketplace", "upgrade", Declarations.Marketplace, "--json"];
+        if (source != CodexCatalogue.TestCatalog && codex.Run(upgrade) is { Code: not 0 } upgraded)
+            return (CodexCatalogue.Failed, origin, CodexCommands.Describe(upgrade, upgraded));
         // The upgrade refreshes every installed plugin of this catalog (Relay and Keypad carry hooks): approve this
         // catalog's new hook versions here too. Codex asks once otherwise.
-        TryApproveHooks(cli, null, folders);
-        return (source, origin);
+        TryApproveHooks(codex.Cli, null, folders);
+        return (source, origin, null);
     }
 
-    static bool CodexPlugin(string cli, string name, UserFolders folders)
+    /// <summary>The plugin added again through Codex and checked in its cache; null when done, else why not.</summary>
+    static string? CodexPlugin(CodexCommands codex, string name, UserFolders folders)
     {
         var id = name + "@" + Declarations.Marketplace;
-        var (code, output, _) = MaintenanceServices.Run(cli, ["plugin", "add", id, "--json"]);
-        if (code != 0) return false;
-        using var installed = JsonDocument.Parse(output);
-        if (installed.RootElement.Text("pluginId") != id || installed.RootElement.Text("installedPath") is not { Length: > 0 } path ||
-            !CodexPluginInstalled(name, path, folders)) return false;
-        TryApproveHooks(cli, id, folders);
-        return true;
+        string[] add = ["plugin", "add", id, "--json"];
+        var run = codex.Run(add);
+        if (run.Code != 0) return CodexCommands.Describe(add, run);
+        if (CodexPluginAdded(id, run.Output, folders) is { } problem)
+        {
+            codex.Failed($"codex plugin add {id}: {problem}");
+            return $"codex plugin add {id}: {problem}";
+        }
+        TryApproveHooks(codex.Cli, id, folders);
+        return null;
+    }
+
+    /// <summary>What is wrong with `codex plugin add --json`'s answer and the files it names; null when all is right.</summary>
+    public static string? CodexPluginAdded(string id, string output, UserFolders folders)
+    {
+        JsonElement root;
+        try
+        {
+            using var parsed = JsonDocument.Parse(output);
+            root = parsed.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return "its answer is not JSON";
+        }
+        if (root.Text("pluginId") != id) return $"it answered for {root.Text("pluginId") ?? "no plugin"}";
+        if (root.Text("installedPath") is not { Length: > 0 } path) return "it named no installed folder";
+        return CodexPluginProblem(id[..id.IndexOf('@', StringComparison.Ordinal)], path, folders);
     }
 
     static void TryApproveHooks(string cli, string? pluginId, UserFolders folders)
@@ -152,16 +181,27 @@ public static partial class PluginMaintenance
     }
 
     /// <summary>The plugin is enabled in config.toml and its cached files hold the guide and server its manifest names.</summary>
-    public static bool CodexPluginInstalled(string name, string installedPath, UserFolders folders)
+    public static bool CodexPluginInstalled(string name, string installedPath, UserFolders folders) =>
+        CodexPluginProblem(name, installedPath, folders) is null;
+
+    /// <summary>Why the plugin is not installed and enabled as CodexPluginInstalled requires; null when it is.</summary>
+    public static string? CodexPluginProblem(string name, string installedPath, UserFolders folders)
     {
         var config = folders.CodexConfig;
-        if (!File.Exists(config) || CodexToml.PluginState(File.ReadAllText(config), name) != "enabled") return false;
+        if (!File.Exists(config)) return $"{config} does not exist";
+        if (CodexToml.PluginState(File.ReadAllText(config), name) is var state and not "enabled") return $"{config} has the plugin {state}, not enabled";
         var cache = Path.Combine(Path.GetDirectoryName(config)!, "plugins", "cache", Declarations.Marketplace, name);
-        if (!Directory.Exists(installedPath) || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(installedPath).TrimEnd('\\')), Path.GetFullPath(cache), StringComparison.OrdinalIgnoreCase)) return false;
+        if (!Directory.Exists(installedPath)) return $"its folder {installedPath} does not exist";
+        if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(installedPath).TrimEnd('\\')), Path.GetFullPath(cache), StringComparison.OrdinalIgnoreCase))
+            return $"its folder {installedPath} is not in {cache}";
         var manifest = JsonFiles.Read(Path.Combine(installedPath, ".codex-plugin", "plugin.json"));
         if (manifest?.Text("name") != name || manifest.Value.Text("skills") is not { } skills || manifest.Value.Text("mcpServers") is not { } servers ||
-            !skills.StartsWith("./", StringComparison.Ordinal) || !servers.StartsWith("./", StringComparison.Ordinal)) return false;
-        return File.Exists(Path.Combine(installedPath, skills[2..], name, "SKILL.md")) && File.Exists(Path.Combine(installedPath, servers[2..]));
+            !skills.StartsWith("./", StringComparison.Ordinal) || !servers.StartsWith("./", StringComparison.Ordinal))
+            return $"{Path.Combine(installedPath, ".codex-plugin", "plugin.json")} does not name this plugin's guide and server";
+        var guide = Path.GetFullPath(Path.Combine(installedPath, skills[2..], name, "SKILL.md"));
+        if (!File.Exists(guide)) return $"its guide {guide} is missing";
+        var server = Path.GetFullPath(Path.Combine(installedPath, servers[2..]));
+        return File.Exists(server) ? null : $"its server declaration {server} is missing";
     }
 
     /// <summary>
@@ -236,7 +276,14 @@ public static partial class PluginMaintenance
         }
         finally
         {
-            if (!server.HasExited) server.Kill();
+            // Stopped with the git commands it starts (its catalogues' remote checks), and waited for: the next Codex
+            // command must not meet a process that still holds files of the Codex folder.
+            if (!server.HasExited)
+            {
+                try { server.Kill(entireProcessTree: true); }
+                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already gone */ }
+            }
+            server.WaitForExit(5000);
         }
     }
 
@@ -283,6 +330,60 @@ public static partial class PluginMaintenance
         catch (Exception error) when (error is UnauthorizedAccessException or COMException or ArgumentException) { /* no Store package list */ }
         return candidates.Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(c => File.Exists(c) && Authenticode.IsSignedBy(c, "OpenAI OpCo, LLC"));
     }
+}
+
+/// <summary>
+/// Codex's own command line, run hidden. A command that fails is reported (exit code and Codex's own error line) to
+/// <paramref name="failed"/>, each attempt. Codex sets a plugin's cache entry aside (a folder rename) before writing its
+/// new files, and Windows refuses that rename while any process holds a file in it open: the Codex app reading the
+/// plugin's guide or icons, an antivirus scanning it. Codex then stops with "failed to back up plugin cache entry:
+/// Access is denied. (os error 5)" (seen twice on 2026-12-16, a pass later succeeding). Such a refusal is waited out:
+/// the command is run again after 1, 2, 4 and 8 seconds before its failure stands.
+/// </summary>
+public sealed partial class CodexCommands(string cli, Action<string>? failed = null,
+    Func<IReadOnlyList<string>, (int Code, string Output, string Error)>? run = null, Action<TimeSpan>? wait = null)
+{
+    public static readonly TimeSpan[] BusyWaits = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
+
+    readonly Func<IReadOnlyList<string>, (int Code, string Output, string Error)> run = run ?? (arguments => MaintenanceServices.Run(cli, arguments));
+    readonly Action<TimeSpan> wait = wait ?? Thread.Sleep;
+
+    public string Cli { get; } = cli;
+
+    public (int Code, string Output, string Error) Run(IReadOnlyList<string> arguments)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var result = run(arguments);
+            if (result.Code == 0) return result;
+            var busy = Busy(result) && attempt < BusyWaits.Length;
+            Failed(Describe(arguments, result) + (busy ? $"; a file of the Codex folder is in use, attempt {attempt + 2} in {BusyWaits[attempt].TotalSeconds:0} s" : ""));
+            if (!busy) return result;
+            wait(BusyWaits[attempt]);
+        }
+    }
+
+    public void Failed(string text) => failed?.Invoke(text);
+
+    /// <summary>Windows refused a file of the Codex folder because another process holds it (access denied, sharing violation).</summary>
+    public static bool Busy((int Code, string Output, string Error) result) =>
+        result.Code != 0 && BusyError().IsMatch(result.Error + "\n" + result.Output);
+
+    /// <summary>
+    /// "codex &lt;command&gt;: exit code N: &lt;cause&gt;". Codex prints "Error: &lt;context&gt;: &lt;cause&gt;" then the causes one by one:
+    /// that first line says both what it was doing and why, so it is kept rather than the bare last cause.
+    /// </summary>
+    public static string Describe(IReadOnlyList<string> arguments, (int Code, string Output, string Error) result)
+    {
+        var command = "codex " + string.Join(' ', arguments.Where(a => a != "--json"));
+        var error = result.Error.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Error:", StringComparison.Ordinal));
+        if (error is null) return $"{command}: {MaintenanceServices.Explain(result)}";
+        error = error["Error:".Length..].Trim();
+        return $"{command}: exit code {result.Code}: {(error.Length > 300 ? error[..300] + "…" : error)}";
+    }
+
+    [GeneratedRegex(@"\(os error (?:5|32|33)\)")]
+    private static partial Regex BusyError();
 }
 
 /// <summary>

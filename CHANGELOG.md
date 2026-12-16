@@ -8,6 +8,20 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.10] - 2026-12-16
+
+### Fixed
+- Maintenance no longer fails "Codex plugin refresh failed." when a file of the plugin's Codex cache entry is in use
+  (the Codex app reading its guide or icons, an antivirus scan): Codex sets the old entry aside by renaming it, and
+  Windows refuses while a file in it is open ("failed to back up plugin cache entry: Access is denied (os error 5)",
+  twice on one PC on 2026-12-16, the next pass succeeding). Such a refusal is now waited out (new attempts after 1, 2,
+  4 and 8 seconds), in maintenance and in the installation. The Codex app server started to approve hooks is now
+  stopped with its child processes and waited for before the next Codex command.
+- Every failed Codex command (catalogue list, add and upgrade, plugin add and list) now says why: its exit code and
+  Codex's own error line in the product's message (receipt and `history.jsonl`) and each attempt in `errors.log`. A
+  plugin Codex reports added but that is not installed as expected names what is missing (not enabled in
+  `config.toml`, folder outside the cache, guide or server declaration missing).
+
 ## [1.12.9] - 2026-12-13
 
 v1.12.8 was tagged but not published: its clean-runner installation check refused it because NexusBrowser 2.40.8
@@ -1648,7 +1662,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...HEAD
+[1.12.10]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...v1.12.10
 [1.12.9]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.9
 [app 1.0.27.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.9
 [app 1.0.26.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.7
