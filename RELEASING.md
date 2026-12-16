@@ -9,6 +9,17 @@ change ─► test locally ─► push main ─► CI: tests + build ─► vX.Y
                                                             (new version only; otherwise it stays a development build)
 ```
 
+## 0. What every Nexus product is
+
+Three axes guide every design choice, for every product and every AI:
+
+- **Like a human, but better**: the same interfaces a human uses, faster, and every effect checked.
+- **Windows native**: the most advanced of Windows, as soon as it is stable.
+- **Invisible**: the direct route first, otherwise in the background; never the user's mouse, keyboard or foreground,
+  and asking the user to take over only as a very last resort.
+
+English by default; French available when Windows is in French.
+
 ## 1. Change and test locally
 
 - Work in the product's own repository (`NexusHarness\<Product>`, one public repository per product).
