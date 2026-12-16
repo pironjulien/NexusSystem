@@ -87,7 +87,9 @@ the exact `pin-plugin.ps1` line to run. A workflow cannot pin by itself: `main` 
 On the user's PC, do not wait for the hourly maintenance: once the stable release is published, run the task's
 engine at once, forced past its hourly check (`$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0];
 (Start-Process $a.Execute -ArgumentList ("$($a.Arguments) --force".Trim()) -Wait -PassThru).ExitCode`; the task alone
-returns at once while its `nextCheckAt` is ahead), then read
+returns at once while its `nextCheckAt` is ahead; from the Claude Store app, start it through WMI,
+`Invoke-CimMethod Win32_Process Create`, and wait for that process: a child of the packaged app inherits its redirected
+AppData, so `setup` misses the real AI app configs, as on 16/12/2026), then read
 `%USERPROFILE%\.nexus\status\nexussystem-update.json` and check that the product reached the new version (exit code
 2, state `pending`: installed, running sessions keep their engine until a normal reload). Between releases, changes are tested from the working folder.
 
