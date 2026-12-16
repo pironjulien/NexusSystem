@@ -33,6 +33,21 @@ public class RepositoryTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>
+    /// Antigravity is reached only through the interfaces it gives (its agentapi, its Conversation API), never through
+    /// a debugging port: NexusRelay stopped in 1.19.1, and the app's hand-off copies the request instead (2026-12-16).
+    /// </summary>
+    [Fact]
+    public void NoCodeReachesAntigravityThroughADebuggingPort()
+    {
+        string[] forbidden = ["DevToolsActivePort", "remote-debugging-port", "webSocketDebuggerUrl", "/json/list"];
+        var offenders = Repository.TrackedFiles()
+            .Where(f => f.StartsWith("app/src/", StringComparison.Ordinal) && f.EndsWith(".cs", StringComparison.Ordinal))
+            .SelectMany(f => forbidden.Where(Repository.Text(f).Contains).Select(word => $"{f}: {word}"))
+            .ToList();
+        Assert.Empty(offenders);
+    }
+
     [Fact]
     public void FrontMatterRejectsMalformedYaml()
     {

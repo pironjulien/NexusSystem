@@ -65,7 +65,10 @@ The previous `NexusWindows.Antigravity.exe` MCP client is still recognized while
 
 ## How the hub works from the Store package
 - **Install**: the pack (`NexusMaintenance.exe --install`, started by the catalog's `get-nexus.ps1`) runs each product's
-  official installer as a child process; the app hands the request to the user's AI app, which runs it. From the package it skips Claude Desktop (an edit of
+  official installer as a child process; the app hands the request to the user's AI app, which runs it: Claude Code
+  and Codex open with it already written (their own links); Antigravity has no official way to fill its chat box (its
+  agentapi only sends), so it is opened and the request copied for the user to paste (Ctrl+V), never typed through a
+  debugging port. From the package it skips Claude Desktop (an edit of
   its existing configuration would stay in the package): Claude Desktop gets each product as a `.mcpb` extension the
   user drops on it. Chrome is paired with the NexusBrowser extension (single-use code), no native host key needed.
 - **Selection**: the pack passes the AI apps to configure in `NEXUS_PACK_TARGETS`; NexusAndroid, NexusRelay and

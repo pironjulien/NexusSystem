@@ -8,6 +8,27 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.11] - 2026-12-16
+
+### Removed
+- Nothing in NexusSystem reaches Antigravity through a debugging port any more: the code that typed the install
+  request into its chat box through `DevToolsActivePort` is gone (NexusRelay stopped using that port in 1.19.1, and
+  Antigravity's official agentapi can only send a message, not prepare one). A test keeps such code out.
+
+### Fixed
+- The promotion gate's test runs the real Python interpreter (the one Python's installer registered, the py launcher's
+  choice, then PATH), never the Microsoft Store's `python.exe` alias that may come first in PATH, and it still finds
+  Python when the session's PATH dates from before its installation.
+
+## [app 1.0.29.0] - 2026-12-16
+
+### Changed
+- "Install with Antigravity" opens Antigravity and copies the request for you to paste in its agent (Ctrl+V), instead
+  of typing it into its chat box through a debugging port: Antigravity offers no supported way to prepare a message.
+- Installs the NexusSystem 1.12.11 maintenance engine: refreshing a Nexus plugin in Codex no longer fails when one of
+  its files is briefly in use (by the Codex app or an antivirus), and a Codex step that still fails says why in the
+  maintenance history and log. 1.0.28.0, which brought this, was withdrawn from certification for this version.
+
 ## [1.12.10] - 2026-12-16
 
 ### Fixed
@@ -1669,7 +1690,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...HEAD
+[1.12.11]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...v1.12.11
+[app 1.0.29.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.11
 [1.12.10]: https://github.com/pironjulien/NexusSystem/compare/v1.12.9...v1.12.10
 [1.12.9]: https://github.com/pironjulien/NexusSystem/compare/v1.12.7...v1.12.9
 [app 1.0.28.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.10

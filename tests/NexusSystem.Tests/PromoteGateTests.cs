@@ -34,6 +34,25 @@ public class PromoteGateTests
         .Cast<YamlMappingNode>().Single(step => step.Children.TryGetValue(new YamlScalarNode("name"), out var name)
             && ((YamlScalarNode)name).Value == "Every check of the commit is green");
 
+    /// <summary>
+    /// The Store's python.exe alias first in PATH, or a PATH from before Python's installation, never stand in for
+    /// the real interpreter (2026-12-16: the gate failed on a workstation for that reason only).
+    /// </summary>
+    [Fact]
+    public void TheGateRunsTheRealPythonNotTheStoreAlias()
+    {
+        const string alias = @"C:\Users\u\AppData\Local\Microsoft\WindowsApps", real = @"C:\Users\u\AppData\Local\Programs\Python\Python315";
+        const string python = real + @"\python.exe";
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { alias + @"\python.exe", python, @"C:\Python313\python.exe" };
+        Python.Sources Sources(string path, params (Version, string)[] registered) => new(path, () => registered, () => null, files.Contains);
+        Assert.Equal(python, Python.Find(Sources($"{alias};{real}")));                                 // alias first in PATH
+        Assert.Null(Python.Find(Sources(alias)));                                                     // the alias alone is not Python
+        Assert.Equal(python, Python.Find(Sources(alias, (new Version(3, 13), @"C:\Python313\python.exe"), (new Version(3, 15), python)))); // stale PATH: newest registered
+        Assert.Equal(python, Python.Find(Sources("", (new Version(3, 16), @"C:\gone\python.exe"), (new Version(3, 15), python))));          // a removed one is skipped
+        Assert.Equal(python, Python.Find(new Python.Sources(alias, () => [], () => python, files.Contains)));                              // the py launcher's choice
+        Assert.False(Python.IsStoreAlias(Python.Executable));
+    }
+
     [Fact]
     public void PromotionWaitsForTheChecksJob()
     {
@@ -154,7 +173,7 @@ public class PromoteGateTests
             var script = Path.Combine(folder.FullName, "gate.py");
             File.WriteAllText(script, run);
             var summary = Path.Combine(folder.FullName, "summary.md");
-            var start = new ProcessStartInfo("python")
+            var start = new ProcessStartInfo(Python.Executable)
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

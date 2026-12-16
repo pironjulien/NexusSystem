@@ -6,6 +6,17 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.29.0] - 2026-12-16
+
+### Modifié
+- « Installer avec Antigravity » ouvre Antigravity et copie la demande pour que vous la colliez dans son agent
+  (Ctrl+V), au lieu de l'écrire dans sa zone de saisie par un port de débogage : Antigravity n'offre aucune voie
+  prévue pour préparer un message.
+- Installe le moteur de maintenance NexusSystem 1.12.11 : la mise à jour d'un plugin Nexus dans Codex n'échoue plus
+  quand l'un de ses fichiers est brièvement utilisé (par l'appli Codex ou un antivirus), et une étape Codex qui échoue
+  encore dit pourquoi dans l'historique et le journal de la maintenance. La 1.0.28.0, qui l'apportait, a été retirée
+  de la certification au profit de cette version.
+
 ## [app 1.0.28.0] - 2026-12-16
 
 ### Modifié
