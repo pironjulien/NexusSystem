@@ -8,6 +8,10 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- App: NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
+  description is now checked by a test.
+
 ## [1.12.12] - 2026-12-16
 
 ### Fixed

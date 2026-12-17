@@ -4,6 +4,23 @@ namespace NexusSystem.Tests;
 
 public class RepositoryTests
 {
+    // The app shows a built-in product's description from Text.cs ("<Key>.About"); a missing key showed the raw key
+    // ("Free.About" on the home tile, app 1.0.30.0). Every product of Products.cs needs its French and English text.
+    [Fact]
+    public void EveryBuiltInProductHasItsDescription()
+    {
+        var products = File.ReadAllText(Path.Combine(Repository.Root, "app", "src", "Nexus.Core", "Products.cs"));
+        var text = File.ReadAllText(Path.Combine(Repository.Root, "app", "src", "Nexus.App", "Text.cs"));
+        var keys = System.Text.RegularExpressions.Regex.Matches(products, @"public static readonly Product \w+ = new\(""(?<key>[a-z]+)""")
+            .Select(m => m.Groups["key"].Value).ToList();
+        Assert.NotEmpty(keys);
+        foreach (var key in keys)
+        {
+            var about = char.ToUpperInvariant(key[0]) + key[1..] + ".About";
+            Assert.Matches(@"\[""" + System.Text.RegularExpressions.Regex.Escape(about) + @"""\] = \(""[^""]+"",\s*""[^""]+""\)", text);
+        }
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]

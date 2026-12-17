@@ -95,6 +95,8 @@ public static class Text
         ["Android.About"] = ("Votre téléphone Android par ADB : écran, gestes, SMS, notifications, fichiers, réglages.",
             "Your Android phone over ADB: screen, gestures, SMS, notifications, files, settings."),
         ["Browser.About"] = ("Votre vrai Chrome, avec vos sessions, dans des onglets de fond.", "Your real Chrome, with your sessions, in background tabs."),
+        ["Free.About"] = ("Les commandes Administrateur et SYSTEM pour vos IA, sans invite UAC à chaque fois.",
+            "Administrator and SYSTEM commands for your AI apps, without a UAC prompt each time."),
         ["Keypad.About"] = ("Le MX Creative Keypad de Logitech devient le tableau de bord de vos IA.", "Logitech's MX Creative Keypad becomes your AI apps' dashboard."),
         ["Relay.About"] = ("Vos IA se parlent entre elles.", "Your AI apps talk to each other."),
         ["Wpp.About"] = ("Votre PC en un coup d'œil : CPU, GPU, NPU, RAM, disque et réseau en direct sur votre fond d'écran.",
