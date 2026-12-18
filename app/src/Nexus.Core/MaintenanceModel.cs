@@ -72,6 +72,9 @@ public sealed class MaintenanceReceipt
     /// <summary>Set by an engine that replaced itself: the version of the published engine it hands this cycle to, so
     /// that engine does not take the receipt still "checking" for an interrupted run.</summary>
     public string? Handover { get; set; }
+    /// <summary>The run that wrote this receipt: hourly (the task), forced or current (including a handed-over cycle).
+    /// Only an hourly receipt dates the next hourly check.</summary>
+    public string? Mode { get; set; }
     /// <summary>The version of the engine that wrote this receipt.</summary>
     public string? ManagerVersion { get; set; }
     /// <summary>How long the run took, once it has ended (null while it is checking).</summary>
@@ -129,6 +132,7 @@ public sealed class MaintenanceReceipt
             json.WriteEndArray();
             json.WriteString("message", Message);
             if (Handover is not null) json.WriteString("handover", Handover);
+            WriteText(json, "mode", Mode);
             WriteText(json, "managerVersion", ManagerVersion);
             if (DurationMs is { } duration) json.WriteNumber("durationMs", duration);
             json.WriteEndObject();

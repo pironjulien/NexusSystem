@@ -8,6 +8,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.19] - 2026-12-18
+
+### Fixed
+- Claude Desktop served by a Claude Code plugin: a `claude_desktop_config.json` entry, when one exists, is read first
+  and keeps its own state; the plugin counts only when no folder declares the server and it is really installed for
+  the user (1.12.17 counted an enabled plugin even with its cache missing).
+- The hourly maintenance: only the previous hourly run postpones the next one (a forced or current run no longer
+  does), and a receipt left "checking" by a dead run never counts as recent.
+- This catalog pins nexus-browser 2.43.2 and nexus-android 1.0.14.
+
 ## [app 1.0.31.0] - 2026-12-18
 
 ### Changed
@@ -1766,7 +1776,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.19...HEAD
+[1.12.19]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...v1.12.19
 [app 1.0.31.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.18
 [1.12.18]: https://github.com/pironjulien/NexusSystem/compare/v1.12.17...v1.12.18
 [1.12.17]: https://github.com/pironjulien/NexusSystem/compare/v1.12.16...v1.12.17

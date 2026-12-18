@@ -20,6 +20,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
         // The file lock is released by Windows even after an interrupted run. No stale lock heuristics or process kills.
         // Readable while held (FileShare.Read, never writable): it names the run holding it.
         var lockPath = Path.Combine(root, "maintenance.lock");
+        var mode = current ? "current" : force ? "forced" : "hourly";
         FileStream gate;
         try { gate = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
         catch (IOException)
@@ -55,7 +56,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 holder.WriteStartObject();
                 holder.WriteString("engine", services.ManagerVersion);
                 holder.WriteNumber("pid", Environment.ProcessId);
-                holder.WriteString("mode", current ? "current" : force ? "forced" : "hourly");
+                holder.WriteString("mode", mode);
                 holder.WriteString("startedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
                 holder.WriteEndObject();
             }
@@ -64,7 +65,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
         catch (IOException) { /* the lock still holds; only its name is missing */ }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var work = Path.Combine(root, $"run-{Environment.ProcessId}");
-        var state = new MaintenanceReceipt { ManagerVersion = services.ManagerVersion };
+        var state = new MaintenanceReceipt { ManagerVersion = services.ManagerVersion, Mode = mode };
         string? bootstrap = null, resumed = null, statusError = null;
         JsonElement? previous = null;
         int? result = null;
@@ -89,7 +90,10 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 // the few hundred milliseconds an engine takes to start decided whether the hourly run was due, and a
                 // run not due left no trace (2026-12-18, 02:55, 05:55, 09:55 and 14:55 missing). A check due within
                 // the slack is due now, and a run not due says so in the history.
-                if (!force && !current && previous?.Text("nextCheckAt") is { } nextText &&
+                // Only an hourly receipt dates the next hourly check: a forced, current or handed-over run (its own
+                // receipt says so) must not postpone it. A receipt still "checking" is a run that died, never recent.
+                if (!force && !current && previous?.Text("mode") == "hourly" && previous?.Text("state") != "checking" &&
+                    previous?.Text("nextCheckAt") is { } nextText &&
                     DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack)
                 {
                     preserve = true;

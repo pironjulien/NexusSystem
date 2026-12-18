@@ -120,22 +120,39 @@ public static class Declarations
     {
         var desktop = AiApps.DesktopConfigFolders(folders);
         if (desktop.Count == 0) return DeclarationState.Missing;
-        // The Claude app loads the Claude Code plugins too (its Code tab): with this catalog's plugin on, NexusBrowser
-        // 2.43.1 and NexusAndroid 1.0.13 write no claude_desktop_config.json entry (two servers per session otherwise).
-        if (JsonFiles.Read(folders.ClaudeSettings) is { } settings && settings.TryGetProperty("enabledPlugins", out var enabled) &&
-            enabled.ValueKind == JsonValueKind.Object && enabled.TryGetProperty(PluginName(product) + "@" + Marketplace, out var on) &&
-            on.ValueKind == JsonValueKind.True)
-            return DeclarationState.Declared;
+        // A claude_desktop_config.json entry is the user's or the installer's declaration and keeps its own state
+        // (turned off, broken). Only a folder without one falls back to the plugin below.
         var states = new List<DeclarationState>();
+        bool? plugin = null;
         foreach (var folder in desktop)
         {
-            if (JsonFiles.Read(Path.Combine(folder, "claude_desktop_config.json")) is not { } config ||
-                !config.TryGetProperty("mcpServers", out var servers) || servers.ValueKind != JsonValueKind.Object ||
-                !servers.TryGetProperty(product.Server!, out var server)) return DeclarationState.Missing;
-            states.Add(JsonServer(server));
+            if (JsonFiles.Read(Path.Combine(folder, "claude_desktop_config.json")) is { } config &&
+                config.TryGetProperty("mcpServers", out var servers) && servers.ValueKind == JsonValueKind.Object &&
+                servers.TryGetProperty(product.Server!, out var server))
+                states.Add(JsonServer(server));
+            else
+                states.Add((plugin ??= ClaudePluginServes(product, folders)) ? DeclarationState.Declared : DeclarationState.Missing);
         }
-        return states.Contains(DeclarationState.Disabled) ? DeclarationState.Disabled
+        return states.Contains(DeclarationState.Missing) ? DeclarationState.Missing
+            : states.Contains(DeclarationState.Disabled) ? DeclarationState.Disabled
             : states.Contains(DeclarationState.Invalid) ? DeclarationState.Invalid : DeclarationState.Declared;
+    }
+
+    /// <summary>
+    /// The Claude app loads the Claude Code plugins too (its Code tab): with the product's plugin on, NexusBrowser
+    /// 2.43.1 and NexusAndroid 1.0.13 write no claude_desktop_config.json entry (two servers per session otherwise).
+    /// Their installers accept the plugin from any marketplace ("name@*"), so this check does too; it counts only when
+    /// Claude really installed it for the user (user-scope entry in installed_plugins.json, its .mcp.json on disk),
+    /// not when settings.json merely enables a plugin Claude never fetched.
+    /// </summary>
+    static bool ClaudePluginServes(Product product, UserFolders folders)
+    {
+        if (JsonFiles.Read(folders.ClaudeSettings) is not { } settings || !settings.TryGetProperty("enabledPlugins", out var enabled) ||
+            enabled.ValueKind != JsonValueKind.Object) return false;
+        var name = PluginName(product);
+        return enabled.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.True && p.Name.Split('@')[0] == name &&
+            Maintainer.ClaudePluginEntry(folders, p.Name)?.Text("installPath") is { Length: > 0 } path &&
+            File.Exists(Path.Combine(path, ".mcp.json")));
     }
 
     static DeclarationState JsonServer(JsonElement server)

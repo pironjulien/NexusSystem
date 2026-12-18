@@ -461,8 +461,32 @@ public class DeclarationStateTests
         profile.Write(@"AppData\Roaming\Claude\claude_desktop_config.json", """{"mcpServers": {}}""");
         Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
         profile.Write(@".claude\settings.json", """{"enabledPlugins": {"nexus-browser@nexus-plugins": true, "nexus-android@nexus-plugins": false}}""");
+        // Enabled but never fetched by Claude: nothing serves the Claude app yet.
+        Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
+        var install = Path.Combine(profile.Root, @".claude\plugins\cache\nexus-plugins\nexus-browser\2.43.1");
+        profile.Write(@".claude\plugins\installed_plugins.json", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            version = 2,
+            plugins = new Dictionary<string, object> { ["nexus-browser@nexus-plugins"] = new[] { new { scope = "user", installPath = install, version = "2.43.1" } } },
+        }));
+        // Installed but its server file is gone: still not served.
+        Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
+        profile.Write(@".claude\plugins\cache\nexus-plugins\nexus-browser\2.43.1\.mcp.json", """{"mcpServers": {"nexus-browser": {}}}""");
         Assert.Equal(DeclarationState.Declared, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
         Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Android, "claude-desktop", profile.Folders));
+        // An entry the user turned off in claude_desktop_config.json keeps its state, plugin or not.
+        profile.Write(@"AppData\Roaming\Claude\claude_desktop_config.json", """{"mcpServers": {"nexus-browser": {"url": "http://127.0.0.1:1/mcp", "disabled": true}}}""");
+        Assert.Equal(DeclarationState.Disabled, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
+        profile.Write(@"AppData\Roaming\Claude\claude_desktop_config.json", """{"mcpServers": {}}""");
+        // The products' installers accept their plugin from any marketplace ("nexus-browser@*"): so does this check.
+        profile.Write(@".claude\settings.json", """{"enabledPlugins": {"nexus-browser@other": true}}""");
+        Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
+        profile.Write(@".claude\plugins\installed_plugins.json", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            version = 2,
+            plugins = new Dictionary<string, object> { ["nexus-browser@other"] = new[] { new { scope = "user", installPath = install, version = "2.43.1" } } },
+        }));
+        Assert.Equal(DeclarationState.Declared, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
     }
 
     [Fact]

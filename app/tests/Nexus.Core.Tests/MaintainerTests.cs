@@ -386,7 +386,9 @@ public class MaintainerTests
         Assert.Equal("runtime-verified", route.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, route.GetProperty("guideLoaded").ValueKind);
 
-        // The hourly pause: no network, the receipt kept as observed.
+        // The hourly pause after an hourly run (a current run's receipt does not postpone it): no network, the
+        // receipt kept as observed.
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
         var saved = File.ReadAllText(MaintenanceUpdates.StatusPath(profile.Folders));
         var downloads = services.Downloads.Count;
         Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
@@ -1107,6 +1109,39 @@ public class MaintainerTests
         Assert.Equal("skipped", skipped[^1].GetProperty("state").GetString());
         Assert.Equal($"Not due (process {Environment.ProcessId}): the next check is at {next}; the last receipt (success) is kept. Exit code 0.",
             skipped[^1].GetProperty("message").GetString());
+    }
+
+    // Only the previous hourly run dates the next hourly check: a forced or current run (a hand-over included) wrote a
+    // receipt due an hour later, which postponed the hourly check it never replaced. And a receipt left "checking" is a
+    // run that died: never a recent check.
+    [Fact]
+    public async Task OnlyAFinishedHourlyRunPostponesTheHourlyCheck()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Loaded = "3.9.5" };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal("current", Status(profile).GetProperty("mode").GetString());
+        var downloads = services.Downloads.Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);  // the current run's receipt did not postpone it
+        Assert.Equal(("success", "hourly"), (History(profile)[^1].GetProperty("state").GetString(), Status(profile).GetProperty("mode").GetString()));
+
+        Assert.Equal(0, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
+        Assert.Equal("forced", Status(profile).GetProperty("mode").GetString());
+        downloads = services.Downloads.Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);  // nor did the forced one's
+
+        EditStatus(profile, s =>
+        {
+            s["state"] = "checking";
+            s["nextCheckAt"] = DateTimeOffset.UtcNow.AddMinutes(48).ToString("O");
+        });
+        downloads = services.Downloads.Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);  // a dead hourly run is not a recent check
+        Assert.Contains("was interrupted before its end", History(profile)[^1].GetProperty("message").GetString());
     }
 
     // A run killed outright (or one before 1.12.14 that returned silently) left its name in the lock: the next run
