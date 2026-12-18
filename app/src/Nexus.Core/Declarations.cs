@@ -120,6 +120,12 @@ public static class Declarations
     {
         var desktop = AiApps.DesktopConfigFolders(folders);
         if (desktop.Count == 0) return DeclarationState.Missing;
+        // The Claude app loads the Claude Code plugins too (its Code tab): with this catalog's plugin on, NexusBrowser
+        // 2.43.1 and NexusAndroid 1.0.13 write no claude_desktop_config.json entry (two servers per session otherwise).
+        if (JsonFiles.Read(folders.ClaudeSettings) is { } settings && settings.TryGetProperty("enabledPlugins", out var enabled) &&
+            enabled.ValueKind == JsonValueKind.Object && enabled.TryGetProperty(PluginName(product) + "@" + Marketplace, out var on) &&
+            on.ValueKind == JsonValueKind.True)
+            return DeclarationState.Declared;
         var states = new List<DeclarationState>();
         foreach (var folder in desktop)
         {

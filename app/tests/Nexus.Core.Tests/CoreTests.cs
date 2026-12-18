@@ -453,6 +453,19 @@ public class ProductUpdatesTests
 public class DeclarationStateTests
 {
     [Fact]
+    public void ClaudeDesktopIsServedByTheEnabledClaudeCodePlugin()
+    {
+        // NexusBrowser 2.43.1 and NexusAndroid 1.0.13 write no claude_desktop_config.json entry beside their plugin
+        // (the Claude app loads both): the pack counted that as a failed Claude Desktop declaration (18/12/2026).
+        using var profile = new FakeProfile(@"AppData\Roaming\Claude", ".claude");
+        profile.Write(@"AppData\Roaming\Claude\claude_desktop_config.json", """{"mcpServers": {}}""");
+        Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
+        profile.Write(@".claude\settings.json", """{"enabledPlugins": {"nexus-browser@nexus-plugins": true, "nexus-android@nexus-plugins": false}}""");
+        Assert.Equal(DeclarationState.Declared, Declarations.Check(Products.Browser, "claude-desktop", profile.Folders));
+        Assert.Equal(DeclarationState.Missing, Declarations.Check(Products.Android, "claude-desktop", profile.Folders));
+    }
+
+    [Fact]
     public void PublicCodexPluginsAreRecognizedWithoutLegacyServerTables()
     {
         using var profile = new FakeProfile(".codex");

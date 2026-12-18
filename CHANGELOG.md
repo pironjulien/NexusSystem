@@ -12,20 +12,25 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - App: NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
   description is now checked by a test.
 
-## [1.12.16] - 2026-12-18
+## [1.12.17] - 2026-12-18
 
 ### Fixed
-- The fixes of 1.12.14, released: the release checks of 1.12.14 and 1.12.15 stopped because NexusBrowser and
-  NexusAndroid releases were published while their catalogs pinned the previous ones. This catalog pins
-  nexus-browser 2.43.1, nexus-android 1.0.13 and nexus-relay 1.20.2.
+- Claude Desktop counts as served when the product's Claude Code plugin of this catalog is on: NexusBrowser 2.43.1 and
+  NexusAndroid 1.0.13 no longer write a `claude_desktop_config.json` entry beside it (the Claude app loads both, two
+  servers per session), and the release check of 1.12.16 read that as a failed Claude Desktop declaration. Also
+  releases the fixes of 1.12.14; this catalog pins nexus-browser 2.43.1, nexus-android 1.0.13 and nexus-relay 1.20.2.
+
+## [1.12.16] - 2026-12-18
+
+Not released: see 1.12.17.
 
 ## [1.12.15] - 2026-12-18
 
-Not released: see 1.12.16.
+Not released: see 1.12.17.
 
 ## [1.12.14] - 2026-12-18
 
-Not released: see 1.12.16.
+Not released: see 1.12.17.
 
 ### Fixed
 - An hourly maintenance run no longer disappears without a trace. The task starts on the same second every hour while
@@ -1746,7 +1751,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.16...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.17...HEAD
+[1.12.17]: https://github.com/pironjulien/NexusSystem/compare/v1.12.16...v1.12.17
 [1.12.16]: https://github.com/pironjulien/NexusSystem/compare/v1.12.15...v1.12.16
 [1.12.15]: https://github.com/pironjulien/NexusSystem/compare/v1.12.14...v1.12.15
 [1.12.14]: https://github.com/pironjulien/NexusSystem/compare/v1.12.13...v1.12.14
