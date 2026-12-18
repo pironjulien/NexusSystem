@@ -12,7 +12,15 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - App: NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
   description is now checked by a test.
 
+## [1.12.15] - 2026-12-18
+
+### Fixed
+- The fixes of 1.12.14, released: its release check stopped because NexusBrowser 2.43.0 was published while its
+  catalog still pinned 2.42.6. This catalog pins nexus-browser 2.43.0 and nexus-relay 1.20.2.
+
 ## [1.12.14] - 2026-12-18
+
+Not released: see 1.12.15.
 
 ### Fixed
 - An hourly maintenance run no longer disappears without a trace. The task starts on the same second every hour while
@@ -1733,7 +1741,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.14...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.15...HEAD
+[1.12.15]: https://github.com/pironjulien/NexusSystem/compare/v1.12.14...v1.12.15
 [1.12.14]: https://github.com/pironjulien/NexusSystem/compare/v1.12.13...v1.12.14
 [1.12.13]: https://github.com/pironjulien/NexusSystem/compare/v1.12.12...v1.12.13
 [1.12.12]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...v1.12.12
