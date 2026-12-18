@@ -19,7 +19,19 @@ var folders = UserFolders.FromEnvironment();
 if (command.Mode == EngineMode.Hourly)
 {
     var services = new MaintenanceServices(folders) { TestRelease = command.Hourly!.TestRelease };
-    return await new Maintainer(services).RunAsync(command.Hourly.Current, command.Hourly.Force).ConfigureAwait(false);
+    try { return await new Maintainer(services).RunAsync(command.Hourly.Current, command.Hourly.Force).ConfigureAwait(false); }
+    catch (Exception error) when (error is not OutOfMemoryException)
+    {
+        // The hourly cycle has no console: an error escaping the run (the lock refused by an access rule, a folder
+        // that cannot be created) still leaves its line in the history and errors.log instead of ending the process unseen.
+        services.Errors.Error($"Engine {services.ManagerVersion} (process {Environment.ProcessId}) stopped by an unexpected error", error);
+        services.AppendHistory(new MaintenanceReceipt
+        {
+            ManagerVersion = services.ManagerVersion, State = "failed",
+            Message = $"Stopped by an unexpected error (process {Environment.ProcessId}): {MaintenanceServices.Describe(error)} Exit code 1.",
+        }.ToHistoryLine(null));
+        return 1;
+    }
 }
 using var output = new PackConsole();
 try

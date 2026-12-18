@@ -12,6 +12,22 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - App: NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
   description is now checked by a test.
 
+## [1.12.14] - 2026-12-18
+
+### Fixed
+- An hourly maintenance run no longer disappears without a trace. The task starts on the same second every hour while
+  the next check was due one hour after the previous run's start, so a run that reached its check a few hundred
+  milliseconds early found it "not due" and returned without writing anything (four hourly runs missing on
+  2026-12-18). A check due within five minutes now runs, and a run that is really not due writes a `skipped` line
+  "Not due" in the history. An error escaping a run writes a `failed` line and `errors.log` instead of ending the
+  process unseen.
+- A finished run leaves `maintenance.lock` empty, so a run still named there is one that ended without recording its
+  outcome (killed, or the PC shut down): the next run says so in its message, rather than the name of a long-gone
+  process being taken for a run in progress.
+- NexusBrowser's installer is no longer run again at nearly every hourly run to retry an activation it deferred while
+  nothing had changed (122 such runs since 2026-12-01). It is retried as soon as what blocks it changes (its running
+  versions, an unattested part), otherwise at most every three hours, and not at all once it has activated on its own.
+
 ## [1.12.13] - 2026-12-18
 
 ### Fixed
@@ -1717,7 +1733,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.13...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.14...HEAD
+[1.12.14]: https://github.com/pironjulien/NexusSystem/compare/v1.12.13...v1.12.14
 [1.12.13]: https://github.com/pironjulien/NexusSystem/compare/v1.12.12...v1.12.13
 [1.12.12]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...v1.12.12
 [app 1.0.30.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.12

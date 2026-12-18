@@ -1067,6 +1067,115 @@ public class MaintainerTests
         Assert.Contains("held by another program", line.GetProperty("statusError").GetString());
     }
 
+    static JsonElement BrowserRow(FakeProfile profile) =>
+        Status(profile).GetProperty("products").EnumerateArray().Single(r => r.GetProperty("key").GetString() == "browser");
+
+    static void EditStatus(FakeProfile profile,Action<System.Text.Json.Nodes.JsonObject> change)
+    {
+        var path = MaintenanceUpdates.StatusPath(profile.Folders);
+        var status = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        change(status);
+        File.WriteAllText(path, status.ToJsonString());
+    }
+
+    // 2026-12-18: the hourly run started at 14:55 (process 35900) left its name in maintenance.lock and nothing else.
+    // The task fires on the same second each hour and nextCheckAt is the previous start plus an hour, so a run that
+    // reached its check a few hundred milliseconds early was "not due" and returned without a history line (02:55,
+    // 05:55, 09:55 and 14:55 were missing that day). A run not due now says so; one due within seconds runs.
+    [Fact]
+    public async Task AnHourlyRunNotDueLeavesATraceAndOneDueWithinSecondsRuns()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Loaded = "3.9.5" };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var lines = History(profile).Count;
+
+        EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.AddSeconds(2).ToString("O"));
+        var downloads = services.Downloads.Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);  // it ran
+        Assert.Equal("success", History(profile)[^1].GetProperty("state").GetString());
+
+        var next = DateTimeOffset.UtcNow.AddMinutes(48).ToString("O");
+        EditStatus(profile, s => s["nextCheckAt"] = next);
+        downloads = services.Downloads.Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(downloads, services.Downloads.Count);
+        var skipped = History(profile);
+        Assert.Equal(lines + 2, skipped.Count);
+        Assert.Equal("skipped", skipped[^1].GetProperty("state").GetString());
+        Assert.Equal($"Not due (process {Environment.ProcessId}): the next check is at {next}; the last receipt (success) is kept. Exit code 0.",
+            skipped[^1].GetProperty("message").GetString());
+    }
+
+    // A run killed outright (or one before 1.12.14 that returned silently) left its name in the lock: the next run
+    // says that run ended without an outcome. A finished run empties the lock, so a name there is never a live run's
+    // leftover mistaken for one still holding it.
+    [Fact]
+    public async Task ARunThatVanishedFromTheLockIsNamedByTheNextOne()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Loaded = "3.9.5" };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var gate = Path.Combine(MaintenanceUpdates.Root(profile.Folders), "maintenance.lock");
+        Assert.Equal(0, new FileInfo(gate).Length);
+
+        var checkedAt = DateTimeOffset.Parse(Status(profile).GetProperty("checked_at").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        // A name older than the last receipt is a run that finished (an engine before 1.12.14 never emptied the lock).
+        File.WriteAllText(gate, $$"""{"engine":"1.12.13","pid":4242,"mode":"hourly","startedAt":"{{checkedAt.AddMinutes(-1):O}}"}""");
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("ended without", History(profile)[^1].GetProperty("message").GetString());
+
+        checkedAt = DateTimeOffset.Parse(Status(profile).GetProperty("checked_at").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        var started = checkedAt.AddMinutes(10).ToString("O");
+        File.WriteAllText(gate, $$"""{"engine":"1.12.13","pid":35900,"mode":"hourly","startedAt":"{{started}}"}""");
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.EndsWith($"The hourly run of engine 1.12.13 (process 35900, started {started}) ended without recording its outcome.",
+            History(profile)[^1].GetProperty("message").GetString());
+        Assert.Equal(0, new FileInfo(gate).Length);
+    }
+
+    // 2026-12-01 to 12-18: NexusBrowser's installer ran again at nearly every hourly run (122 runs) to retry an
+    // activation it had deferred, though nothing had changed since the last attempt. It is retried when what blocks it
+    // changes, otherwise at most every three hours.
+    [Fact]
+    public async Task ADeferredBrowserActivationIsRetriedOnChangeOrEveryFewHours()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-browser@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders)
+        {
+            Installed = new() { ["browser"] = "2.33.5" }, PluginVersion = "2.33.5",
+            Engines = new(["2.33.5"], true, []),  // the extension has not attested the installed engine
+        };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.True(BrowserRow(profile).GetProperty("retryable").GetBoolean());
+        Assert.Equal(0, services.Installs);
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(1, services.Installs);  // the first retry
+        Assert.Equal("unattested;2.33.5", BrowserRow(profile).GetProperty("blocker").GetString());
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(1, services.Installs);  // nothing changed within the interval
+
+        services.Engines = new(["2.33.4", "2.33.5"], true, []);  // the bridge restarted
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(2, services.Installs);
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(2, services.Installs);
+
+        EditStatus(profile, s => s["products"]!.AsArray().Single(r => (string?)r!["key"] == "browser")!["retriedAt"] = DateTimeOffset.UtcNow.Add(-Maintainer.ActivationRetryInterval).AddMinutes(-1).ToString("O"));
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(3, services.Installs);
+
+        services.Engines = new(["2.33.5"], false, []);  // activated: no longer retryable, nothing kept for a retry
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(3, services.Installs);
+        var row = BrowserRow(profile);
+        Assert.False(row.TryGetProperty("retriedAt", out _) || row.TryGetProperty("blocker", out _));
+    }
+
     // The installer receives NEXUS_MCP_TOKEN; its output was copied to the log as printed.
     [Fact]
     public async Task TheInstallerLogNeverCarriesTheDaemonCredential()

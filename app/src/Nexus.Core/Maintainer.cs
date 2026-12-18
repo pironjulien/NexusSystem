@@ -33,8 +33,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
             }.ToHistoryLine(null));
             return 2;
         }
+        // A finished run empties the lock (below): a name still there is a run whose process ended without recording
+        // its outcome (killed, the PC shut down, or an engine before 1.12.14 that skipped a check not yet due).
+        string? vanished = null, lockStart = null;
         try
         {
+            if (gate.Length > 0)
+            {
+                using var leftover = JsonDocument.Parse(new StreamReader(gate, leaveOpen: true).ReadToEnd());
+                vanished = Holder(leftover.RootElement);
+                lockStart = leftover.RootElement.Text("startedAt");
+            }
+        }
+        catch (Exception error) when (error is IOException or JsonException) { /* unreadable: an engine before 1.12.9 */ }
+        try
+        {
+            gate.Position = 0;
             gate.SetLength(0);
             using (var holder = new Utf8JsonWriter(gate))
             {
@@ -67,11 +81,24 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     return 0;
                 }
                 previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders));
+                // Only a run that started after the last receipt was written can have ended without one.
+                if (vanished is not null && !(When(lockStart) is { } begun && (When(previous?.Text("checked_at")) is not { } written || begun > written)))
+                    vanished = null;
+                var ended = vanished is null ? null : $"{char.ToUpperInvariant(vanished[0])}{vanished[1..]} ended without recording its outcome.";
+                // The task fires on the same second every hour, while nextCheckAt is the previous start plus one hour:
+                // the few hundred milliseconds an engine takes to start decided whether the hourly run was due, and a
+                // run not due left no trace (2026-12-18, 02:55, 05:55, 09:55 and 14:55 missing). A check due within
+                // the slack is due now, and a run not due says so in the history.
                 if (!force && !current && previous?.Text("nextCheckAt") is { } nextText &&
-                    DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow)
+                    DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack)
                 {
                     preserve = true;
                     result = previous.Value.Text("state") switch { "failed" => 1, "pending" => 2, _ => 0 };
+                    services.AppendHistory(new MaintenanceReceipt
+                    {
+                        ManagerVersion = services.ManagerVersion, State = "skipped", DurationMs = clock.ElapsedMilliseconds,
+                        Message = $"Not due (process {Environment.ProcessId}): the next check is at {nextText}; the last receipt ({previous.Value.Text("state") ?? "unknown"}) is kept. Exit code {result}. {ended}".TrimEnd(),
+                    }.ToHistoryLine(null));
                     return result.Value;
                 }
                 Directory.CreateDirectory(work);
@@ -80,6 +107,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 // Not when the engine this one replaced handed the cycle over (it names this version): that is one run.
                 if (previous?.Text("state") == "checking" && !(current && previous.Value.Text("handover") == services.ManagerVersion))
                     resumed = $"The previous run (started {previous.Value.Text("checked_at") ?? "at an unknown time"}) was interrupted before its end; this run resumed it.";
+                resumed ??= ended;
                 if (resumed is not null) state.Message = $"{state.Message} {resumed}";
                 services.WriteStatus(state);
                 string tag, version;
@@ -164,6 +192,9 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 try { Directory.Delete(work, recursive: true); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* next run's folder differs */ }
             }
+            // Released empty: a name left in the lock is a run that ended without getting here.
+            try { gate.SetLength(0); }
+            catch (IOException) { /* the next run reads a name it then dates against the receipt */ }
             await gate.DisposeAsync().ConfigureAwait(false);
         }
         if (bootstrap is not null) return await services.RunEngineAsync(bootstrap, cancel).ConfigureAwait(false);
@@ -179,8 +210,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             using var stream = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream);
             using var holder = JsonDocument.Parse(reader.ReadToEnd());
-            var run = holder.RootElement;
-            return $"the {run.Text("mode") ?? "unnamed"} run of engine {run.Text("engine") ?? "?"} (process {run.Item("pid")?.ToString() ?? "?"}, started {run.Text("startedAt") ?? "?"})";
+            return Holder(holder.RootElement);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
@@ -188,6 +218,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
             return "another run (an engine that does not name itself)";
         }
     }
+
+    static string Holder(JsonElement run) =>
+        $"the {run.Text("mode") ?? "unnamed"} run of engine {run.Text("engine") ?? "?"} (process {run.Item("pid")?.ToString() ?? "?"}, started {run.Text("startedAt") ?? "?"})";
+
+    static DateTimeOffset? When(string? text) =>
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var when) ? when : null;
+
+    /// <summary>An hourly start this close to nextCheckAt is due: the task and the receipt's clock differ by the engine's start.</summary>
+    internal static readonly TimeSpan DueSlack = TimeSpan.FromMinutes(5);
+
+    /// <summary>A NexusBrowser activation the installer deferred is retried at most this often while what blocks it stays the same.</summary>
+    internal static readonly TimeSpan ActivationRetryInterval = TimeSpan.FromHours(3);
+
+    /// <summary>What a deferred NexusBrowser activation waits on, as observed: unattested parts and the running versions.</summary>
+    internal static string Blocker(LoadedEngines loaded) =>
+        (loaded.Unknown ? "unattested;" : "") + string.Join(',', loaded.Versions.Order(StringComparer.Ordinal));
 
     bool AutoUpdateDisabled()
     {
@@ -283,14 +329,26 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     else
                     {
                         targets = string.Join(',', active.Select(p => p.Key));
-                        var retry = product.Key == "browser" && previous?.Item("products") is { ValueKind: JsonValueKind.Array } rows &&
+                        var retry = false;
+                        if (product.Key == "browser" && previous?.Item("products") is { ValueKind: JsonValueKind.Array } rows &&
                             rows.EnumerateArray().FirstOrDefault(r => r.Text("key") == product.Key) is { ValueKind: JsonValueKind.Object } old &&
-                            old.Item("retryable")?.ValueKind == JsonValueKind.True;
+                            old.Item("retryable")?.ValueKind == JsonValueKind.True)
+                        {
+                            // A deferred Browser switch is retried when what blocked it changed (a bridge or daemon
+                            // restarted, the extension connected), otherwise at most every ActivationRetryInterval: until
+                            // 2026-12-18 its installer ran again at every hourly run with nothing changed (122 runs).
+                            // Nothing left to activate (it activated on its own): no installer at all.
+                            var observed = services.LoadedVersions(product);
+                            row.RetriedAt = When(old.Text("retriedAt"));
+                            row.Blocker = Blocker(observed);
+                            retry = (observed.Unknown || observed.Versions.Any(v => v != installed)) &&
+                                (row.RetriedAt is not { } last || DateTimeOffset.UtcNow - last >= ActivationRetryInterval || row.Blocker != old.Text("blocker"));
+                        }
                         var profileRefresh = active.Any(p => p.Key == "antigravity" && p.PluginVersion != published);
-                        // A deferred Browser switch is retried on the next bounded cycle even after files were
-                        // installed. A plain open AI connection is not a reason to reinstall Windows.
+                        // A plain open AI connection is not a reason to reinstall Windows.
                         if (source == "release" && (ReleaseRules.Number(published) > ReleaseRules.Number(installed) || profileRefresh || retry))
                         {
+                            row.RetriedAt = DateTimeOffset.UtcNow;
                             var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                             if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
                             List<string> parameters = ["UpdateOnly"], arguments = ["-UpdateOnly"];
@@ -326,6 +384,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         }
                         var loaded = services.LoadedVersions(product);
                         row.LoadedVersions = [.. loaded.Versions];
+                        row.Blocker = Blocker(loaded);
                         foreach (var route in active)
                         {
                             if (product.Key == "browser")

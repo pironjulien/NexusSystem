@@ -71,7 +71,9 @@ has switched versions. Similarly, an updated skill on disk does not prove it was
 
 The maintenance result at `~\.nexus\status\nexussystem-update.json` distinguishes the published release,
 verified installation, observed running versions and pending activation. A failed or partial check must not be
-shown as fully updated. Deferred work is retried by the same coordinator.
+shown as fully updated. Deferred work is retried by the same coordinator: a NexusBrowser activation its installer
+deferred is retried as soon as what blocks it changes (running versions, an unattested part), otherwise at most every
+three hours (`retriedAt` and `blocker` in its row).
 
 ## Logs
 
@@ -82,7 +84,7 @@ their output.
 | File | Content |
 |---|---|
 | `~\.nexus\status\nexussystem-update.json` | The last run's receipt, replaced at each run: state, products, `managerVersion` (the engine that ran), `durationMs`. |
-| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), and every installer run (`exit`, `ok`, `log`). Past 1 MB it becomes `history.1.jsonl`. A run skipped by the hourly pause writes no line; a start refused because another run holds `maintenance.lock` writes a `skipped` line naming that run. |
+| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), and every installer run (`exit`, `ok`, `log`). Past 1 MB it becomes `history.1.jsonl`. A run not yet due (its `nextCheckAt` more than five minutes ahead) writes a `skipped` line "Not due"; a start refused because another run holds `maintenance.lock` writes a `skipped` line naming that run; an unexpected error writes a `failed` line. A finished run leaves `maintenance.lock` empty: a run still named there ended without recording its outcome (killed, or the PC shut down), and the next run says so in its message. |
 | `~\.nexus\nexussystem\maintenance\logs\` | Each product installer's output, named in the history; successful ones end in `.ok.log`. 20 are kept, failed or interrupted ones before successful ones. |
 | `~\.nexus\nexussystem\maintenance\errors.log` | What a run could not record elsewhere: a receipt it could not write (exit code 1), a history line it could not append. |
 | `%LOCALAPPDATA%\Packages\julienpiron.fr.NexusSystem_yq2nr3sn86fpg\LocalCache\Local\NexusSystem\app.log` | The Store app's own error log (Windows redirects the app's `%LOCALAPPDATA%\NexusSystem\app.log` there; a development build run outside the package writes the latter). |

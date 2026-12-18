@@ -49,6 +49,9 @@ public sealed class MaintenanceRow
     public string State { get; set; } = "pending";
     public bool ActivationPending { get; set; }
     public bool Retryable { get; set; }
+    /// <summary>A retryable row only: when its installer last ran, and what blocked the activation then.</summary>
+    public DateTimeOffset? RetriedAt { get; set; }
+    public string? Blocker { get; set; }
     public string Message { get; set; } = "";
     public string? Log { get; set; }
     public List<MaintenanceRoute> Profiles { get; init; } = [];
@@ -103,6 +106,8 @@ public sealed class MaintenanceReceipt
                 json.WriteString("state", row.State);
                 json.WriteBoolean("activationPending", row.ActivationPending);
                 json.WriteBoolean("retryable", row.Retryable);
+                if (row.Retryable && row.RetriedAt is { } retried) json.WriteString("retriedAt", retried.ToString("O", CultureInfo.InvariantCulture));
+                if (row.Retryable && row.Blocker is { } blocker) json.WriteString("blocker", blocker);
                 json.WriteString("message", row.Message);
                 WriteText(json, "log", row.Log);
                 json.WriteStartArray("profiles");
