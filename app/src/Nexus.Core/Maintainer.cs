@@ -353,6 +353,13 @@ public sealed partial class Maintainer(MaintenanceServices services)
                                 route.State = "unknown";
                                 route.Reason = "No engine runs under this AI app; its next start loads the installed version.";
                             }
+                            else if (connections.All(c => c.Version is { } version && ReleaseRules.Number(version) <= ReleaseRules.Number(installed!)))
+                            {
+                                // Conversations opened before the update keep their attested older engine until their
+                                // AI app restarts them: the normal case after every update, not a fault to act on.
+                                route.State = "installed-in-use";
+                                route.Reason = $"Installed; {InUse(connections, installed!)}: the installed version applies when they restart.";
+                            }
                             else
                             {
                                 route.ActivationPending = true;
@@ -361,10 +368,21 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             }
                         }
                         var browserRetry = source == "release" && product.Key == "browser";
-                        if (loaded.Unknown || loaded.Versions.Any(v => ReleaseRules.Number(v) != ReleaseRules.Number(installed!)))
+                        // NexusBrowser's daemon, bridge and extension are shared by every conversation: an older one is a real wait.
+                        var older = product.Key == "browser" ? [] : loaded.Agents.Where(a => a.Version is { } v && ReleaseRules.Number(v) < ReleaseRules.Number(installed!)).ToList();
+                        if (loaded.Unknown || loaded.Versions.Any(v => ReleaseRules.Number(v) > ReleaseRules.Number(installed!) ||
+                            ReleaseRules.Number(v) < ReleaseRules.Number(installed!) && !older.Any(a => a.Version == v)))
                         {
+                            // Only what is not known stays pending: an unattested engine, one newer than the installed
+                            // release, or an older version no AI app's connection accounts for (NexusBrowser's shared parts).
                             (row.State, row.ActivationPending, row.Retryable) = ("pending", true, browserRetry);
                             row.Message = "Installed; an older or unattested running connection is preserved until its safe reload.";
+                        }
+                        else if (older.Count > 0)
+                        {
+                            // 2026-12-18: this case was "pending" too, and the AIs took a normal wait for a fault.
+                            row.State = "installed-in-use";
+                            row.Message = $"Published version installed; {InUse(older, installed!)}: the installed version applies when they restart. Nothing to do.";
                         }
                         else if (loaded.Versions.Count == 0)
                         {
@@ -381,7 +399,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         if (active.Any(p => p.ActivationPending))
                         {
                             row.ActivationPending = true;
-                            if (row.State == "success") row.State = "pending";
+                            if (row.State is "success" or "installed-in-use") row.State = "pending";
                         }
                         foreach (var route in keptCatalogues) row.Message += $" {route.Key}: {route.Reason}";
                         if (source == "repository")
@@ -412,6 +430,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
         state.State = state.Products.Any(r => r.State == "failed") ? "failed" : state.Products.Any(r => r.State == "pending") ? "pending" : "success";
         state.Message = "Installed files and observed runtimes are reported separately; no AI process was stopped.";
     }
+
+    /// <summary>The conversations that keep an older release, by AI app then version: "3 Claude conversations keep 3.20.13,
+    /// 1 Antigravity conversation keeps 3.20.17".</summary>
+    internal static string InUse(IEnumerable<LoadedConnection> connections, string installed) => string.Join(", ",
+        connections.Where(c => c.Version is { } v && ReleaseRules.Number(v) < ReleaseRules.Number(installed))
+            .GroupBy(c => (c.Agent, Version: c.Version!))
+            .OrderBy(g => Array.IndexOf<string>(["claude", "codex", "antigravity"], g.Key.Agent)).ThenBy(g => ReleaseRules.Number(g.Key.Version))
+            .Select(g => $"{g.Count()} {AgentName(g.Key.Agent)} conversation{(g.Count() > 1 ? "s keep" : " keeps")} {g.Key.Version}"));
+
+    static string AgentName(string agent) => agent switch
+    {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "antigravity" => "Antigravity",
+        _ => agent,
+    };
 
     /// <summary>Runs a product's published installer, then checks the installed version. Its output is kept and indexed
     /// in the history either way; a failure also names it in the status row, a success renames it *.ok.log.</summary>

@@ -45,10 +45,9 @@ public static partial class RuntimeObservation
     {
         if (AgentProfile().Match(process.CommandLine) is not { Success: true } profile) return null;
         var expected = profile.Groups[1].Value.ToLowerInvariant();
-        var stable = Path.Combine(folders.Home, ".nexus", "nexus-windows", "NexusWindows.exe");
         var parent = table.GetValueOrDefault(process.ParentProcessId);
         if (parent is not null && parent.Name.Equals("NexusWindows.exe", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(parent.ExecutablePath, stable, StringComparison.OrdinalIgnoreCase) &&
+            IsStableLauncher(parent.ExecutablePath, folders) &&
             Regex.IsMatch(parent.CommandLine, @"\s--mcp\s+--agent\s+" + Regex.Escape(expected) + @"\s*$", RegexOptions.IgnoreCase))
             parent = table.GetValueOrDefault(parent.ParentProcessId);
         if (parent is not null && expected == "codex" && Servers.IsCodexLauncher(new ServerProcess(parent.ParentProcessId, parent.Name, parent.CommandLine)))
@@ -66,16 +65,42 @@ public static partial class RuntimeObservation
         return null;
     }
 
+    /// <summary>
+    /// NexusWindows' inert stable launcher, ~\.nexus\nexus-windows\NexusWindows.exe, or that launcher set aside while it
+    /// ran (NexusWindows.exe.old-&lt;guid&gt; in the same folder: its installer cannot replace a running file, so it renames
+    /// it). Until 2026-12-18 a set-aside launcher was taken for an unattested engine and hid its real engine: every
+    /// conversation opened before an update made the maintenance "pending".
+    /// </summary>
+    public static bool IsStableLauncher(string? path, UserFolders folders)
+    {
+        if (path is null) return false;
+        var stable = Path.Combine(folders.Home, ".nexus", "nexus-windows", "NexusWindows.exe");
+        if (string.Equals(path, stable, StringComparison.OrdinalIgnoreCase)) return true;
+        return string.Equals(Path.GetDirectoryName(path), Path.GetDirectoryName(stable), StringComparison.OrdinalIgnoreCase) &&
+            SetAsideLauncher().IsMatch(Path.GetFileName(path));
+    }
+
+    [GeneratedRegex(@"^NexusWindows\.exe\.old-[A-Za-z0-9]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex SetAsideLauncher();
+
+    /// <summary>An engine of NexusWindows' own immutable native folders (~\.nexus\nexus-windows\native\&lt;sha-256&gt;).</summary>
+    static bool IsNativeEngine(string? path, UserFolders folders)
+    {
+        if (path is null || !Path.GetFileName(path).Equals("NexusWindows.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        var folder = Path.GetDirectoryName(path);
+        return folder is not null && Hex64().IsMatch(Path.GetFileName(folder)) &&
+            string.Equals(Path.GetDirectoryName(folder), Path.Combine(folders.Nexus, "nexus-windows", "native"), StringComparison.OrdinalIgnoreCase);
+    }
+
     static LoadedEngines Windows(UserFolders folders, IReadOnlyList<ProcessInfo> processes)
     {
         var (versions, agents, unknown) = (new List<string>(), new List<LoadedConnection>(), false);
         var table = processes.GroupBy(p => p.ProcessId).ToDictionary(g => g.Key, g => g.First());
         var installed = JsonFiles.Read(Path.Combine(folders.Nexus, "nexus-windows", "installation.json"));
-        var stable = Path.Combine(folders.Home, ".nexus", "nexus-windows", "NexusWindows.exe");
         foreach (var process in processes.Where(p => p.Name.Equals("NexusWindows.exe", StringComparison.OrdinalIgnoreCase) && AgentProfile().IsMatch(p.CommandLine)))
         {
-            // Do not count an inert stable launcher alongside its child engine.
-            if (string.Equals(process.ExecutablePath, stable, StringComparison.OrdinalIgnoreCase)) continue;
+            // Do not count an inert stable launcher (in place or set aside) alongside its child engine.
+            if (IsStableLauncher(process.ExecutablePath, folders)) continue;
             if (Agent(process, table, folders) is not { } agent) continue;
             var receipt = Receipts(folders, agent, process).FirstOrDefault(r => ValidReceipt(r, agent, process));
             string? active = null;
@@ -83,12 +108,18 @@ public static partial class RuntimeObservation
             {
                 versions.Add(version);
                 // The recorded code file: NexusWindows.dll (framework-dependent) or NexusWindows.exe (Native AOT).
-                if (installed is not { } record ||
-                    !string.Equals(receipt.Text("executable"), record.Text("NativeExecutable"), StringComparison.OrdinalIgnoreCase) ||
-                    record.Item("NativeArtifacts") is not { } artifacts || WindowsRuntime.CodeArtifact(artifacts) is not { } code ||
-                    !string.Equals(receipt.Text("assemblySha256"), artifacts.Text(code), StringComparison.OrdinalIgnoreCase))
-                    unknown = true;
-                else active = version;
+                if (installed is { } record &&
+                    string.Equals(receipt.Text("executable"), record.Text("NativeExecutable"), StringComparison.OrdinalIgnoreCase) &&
+                    record.Item("NativeArtifacts") is { } artifacts && WindowsRuntime.CodeArtifact(artifacts) is { } code &&
+                    string.Equals(receipt.Text("assemblySha256"), artifacts.Text(code), StringComparison.OrdinalIgnoreCase))
+                    active = version;
+                // An older release still running in a conversation opened before the update: its own receipt attests it
+                // (process birth, the bytes it runs) from NexusWindows' immutable native folder, and it is older than the
+                // installed release. It keeps that version until its AI app restarts it; nothing is unknown about it.
+                else if (installed?.Text("Version") is { } current && Semantic().IsMatch(current) &&
+                    Version.Parse(version) < Version.Parse(current) && IsNativeEngine(process.ExecutablePath, folders))
+                    active = version;
+                else unknown = true;
             }
             else unknown = true;
             // Keep every host-owned connection in its AI's verdict: a newer client does not hide an older,

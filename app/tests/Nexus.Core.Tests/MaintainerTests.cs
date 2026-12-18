@@ -108,8 +108,10 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
 
     /// <summary>No engine runs under any AI app (NexusWindows installed but unused).</summary>
     public bool NothingRuns;
-    public override LoadedEngines LoadedVersions(MaintenanceProduct product) =>
-        NothingRuns ? new([], false, []) : new([Loaded], false, [new LoadedConnection("codex", Loaded, null)]);
+    /// <summary>When set, exactly what runs (several connections, unattested ones).</summary>
+    public LoadedEngines? Engines;
+    public override LoadedEngines LoadedVersions(MaintenanceProduct product) => Engines ??
+        (NothingRuns ? new([], false, []) : new([Loaded], false, [new LoadedConnection("codex", Loaded, null)]));
 }
 
 [Collection("bridge")]
@@ -268,6 +270,59 @@ public class MaintainerTests
         Assert.True(live.Unknown);
     }
 
+    // 2026-12-18: the installer sets the running stable launcher aside (NexusWindows.exe.old-<guid>); that launcher was
+    // then taken for an unattested engine and hid the older engine below it, attested by its own receipt.
+    [Fact]
+    public void AnOlderEngineBelowASetAsideLauncherIsAttestedNotUnknown()
+    {
+        using var profile = new FakeProfile();
+        var root = Path.Combine(profile.Root, ".nexus", "nexus-windows");
+        string Engine(char folder, string bytes) => profile.Write(Path.Combine(root, "native", new string(folder, 64), "NexusWindows.exe"), bytes);
+        var current = Engine('a', "engine 3.20.18");
+        var old = Engine('b', "engine 3.20.13");
+        profile.Write(@".nexus\nexus-windows\installation.json", JsonSerializer.Serialize(new
+        {
+            Version = "3.20.18", NativeExecutable = current,
+            NativeArtifacts = new Dictionary<string, string> { ["NexusWindows.exe"] = MaintenanceServices.Sha256(current) },
+        }));
+        var birth = DateTime.UtcNow;
+        void Receipt(int pid, string engine, string version) => profile.Write($@".nexus\status\runtime\windows-claude-{pid}-{birth.Ticks}-s.json", JsonSerializer.Serialize(new
+        {
+            schema = 1, product = "windows", pid, agent = "claude", state = "idle", processStartUtc = birth.ToString("O"),
+            processStartTicks = birth.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), executable = engine, assembly = engine,
+            assemblySha256 = MaintenanceServices.Sha256(engine), version,
+        }));
+        Receipt(800, old, "3.20.13");
+        Receipt(900, current, "3.20.18");
+        var claude = Path.Combine(profile.Root, ".local", "bin", "claude.exe");
+        var aside = Path.Combine(root, "NexusWindows.exe.old-033f177fe8444884bb3b651c153b5cd4");
+        List<ProcessInfo> table =
+        [
+            new(800, 801, "NexusWindows.exe", $"\"{old}\" --mcp --agent claude", old, birth),
+            new(801, 802, "NexusWindows.exe", $"{aside} --mcp --agent claude", aside, birth),
+            new(802, 1, "claude.exe", "claude.exe --output-format stream-json", claude, birth),
+            new(900, 901, "NexusWindows.exe", $"\"{current}\" --mcp --agent claude", current, birth),
+            new(901, 902, "NexusWindows.exe", "NexusWindows.exe --mcp --agent claude", Path.Combine(root, "NexusWindows.exe"), birth),
+            new(902, 1, "claude.exe", "claude.exe --output-format stream-json", claude, birth),
+        ];
+        Assert.True(RuntimeObservation.IsStableLauncher(aside, profile.Folders));
+        Assert.False(RuntimeObservation.IsStableLauncher(Path.Combine(profile.Root, "NexusWindows.exe.old-1"), profile.Folders));
+        var live = RuntimeObservation.Observe(Windows, profile.Folders, table);
+        Assert.False(live.Unknown);
+        Assert.Equal(["3.20.13", "3.20.18"], live.Versions.Order());
+        Assert.Equal(["3.20.13", "3.20.18"], live.Agents.Select(a => a.Version).Order());
+        Assert.All(live.Agents, a => Assert.Equal("claude", a.Agent));
+
+        // Claiming a version not older than the installed one without its bytes, or running outside the native folders,
+        // attests nothing.
+        Receipt(800, old, "3.20.18");
+        Assert.True(RuntimeObservation.Observe(Windows, profile.Folders, table).Unknown);
+        var stray = profile.Write(@"elsewhere\NexusWindows.exe", "engine 3.20.13");
+        Receipt(800, stray, "3.20.13");
+        table[0] = table[0] with { CommandLine = $"\"{stray}\" --mcp --agent claude", ExecutablePath = stray };
+        Assert.True(RuntimeObservation.Observe(Windows, profile.Folders, table).Unknown);
+    }
+
     [Fact]
     public void LoadedNativeAotRuntimeIsAttestedByItsExecutable()
     {
@@ -311,8 +366,10 @@ public class MaintainerTests
         using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
         var services = new FakeServices(profile.Folders);
         var maintainer = new Maintainer(services);
-        Assert.Equal(2, await maintainer.RunAsync(current: true, force: false, TestContext.Current.CancellationToken));
+        // The conversation opened before the update keeps its attested older engine: installed, in use, not pending.
+        Assert.Equal(0, await maintainer.RunAsync(current: true, force: false, TestContext.Current.CancellationToken));
         var row = Row(profile);
+        Assert.Equal(("installed-in-use", false), (row.GetProperty("state").GetString(), row.GetProperty("activationPending").GetBoolean()));
         Assert.Single(Status(profile).GetProperty("products").EnumerateArray());
         Assert.Equal(("3.9.5", "3.9.4"), (row.GetProperty("installedVersion").GetString(), row.GetProperty("loadedVersions")[0].GetString()));
         Assert.Equal((1, 1), (services.Installs, services.PluginRefresh));
@@ -320,8 +377,8 @@ public class MaintainerTests
         Assert.Equal(JsonValueKind.Null, row.GetProperty("log").ValueKind);
         Assert.EndsWith(".ok.log", Assert.Single(Directory.EnumerateFiles(MaintenanceUpdates.InstallerLogFolder(profile.Folders))));
         Assert.DoesNotContain("NexusSystem", services.Downloads);
-        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
-        Assert.Equal(1, services.Installs);  // the retry reinstalls nothing
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(1, services.Installs);  // the next run reinstalls nothing
 
         services.Loaded = "3.9.5";
         Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
@@ -447,10 +504,71 @@ public class MaintainerTests
         var route = row.GetProperty("profiles")[0];
         Assert.Equal(("unknown", false), (route.GetProperty("state").GetString(), route.GetProperty("activationPending").GetBoolean()));
         Assert.Equal(0, services.Installs);
-        // An older engine still running under the AI app stays pending: a real wait for a reload is never hidden.
+        // An older engine still running under the AI app is said, never hidden: installed, in use until its restart.
         (services.NothingRuns, services.Loaded) = (false, "3.9.4");
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal("installed-in-use", Row(profile).GetProperty("state").GetString());
+    }
+
+    // 2026-12-18: NexusWindows 3.20.18 installed, five conversations opened before the update kept 3.20.13, 3.20.17 or
+    // 3.20.18, and the receipt said "pending" (activation pending): the AIs took that normal wait for a fault. Only what
+    // is not known (an unattested engine, a version no conversation accounts for) stays pending.
+    [Fact]
+    public async Task ConversationsKeepingAnOlderVersionAreInstalledInUseNotPending()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders);
+        services.Installed["windows"] = "3.9.5";
+        var maintainer = new Maintainer(services);
+
+        services.Engines = new(["3.9.3", "3.9.4", "3.9.5"], false,
+        [
+            new("codex", "3.9.3", null), new("codex", "3.9.3", null), new("codex", "3.9.3", null),
+            new("codex", "3.9.4", null), new("codex", "3.9.5", null),
+        ]);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        var status = Status(profile);
+        Assert.Equal(("success", false, false), (status.GetProperty("state").GetString(), status.GetProperty("activationPending").GetBoolean(),
+            status.GetProperty("retryable").GetBoolean()));
+        var row = Row(profile);
+        Assert.Equal(("installed-in-use", false, false), (row.GetProperty("state").GetString(), row.GetProperty("activationPending").GetBoolean(),
+            row.GetProperty("retryable").GetBoolean()));
+        Assert.Equal("Published version installed; 3 Codex conversations keep 3.9.3, 1 Codex conversation keeps 3.9.4: the installed version applies when they restart. Nothing to do.",
+            row.GetProperty("message").GetString());
+        var route = row.GetProperty("profiles")[0];
+        Assert.Equal(("installed-in-use", false), (route.GetProperty("state").GetString(), route.GetProperty("activationPending").GetBoolean()));
+        Assert.Contains("3 Codex conversations keep 3.9.3", route.GetProperty("reason").GetString());
+        Assert.Equal(0, services.Installs);  // never a reason to reinstall
+        Assert.Contains("\"installed-in-use\"", File.ReadAllText(MaintenanceUpdates.HistoryPath(profile.Folders)));
+
+        // An engine that is not attested stays pending, even beside known older ones.
+        services.Engines = new(["3.9.3"], true, [new("codex", "3.9.3", null), new("codex", null, null)]);
+        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        row = Row(profile);
+        Assert.Equal(("pending", true), (row.GetProperty("state").GetString(), row.GetProperty("activationPending").GetBoolean()));
+        Assert.Equal("pending", row.GetProperty("profiles")[0].GetProperty("state").GetString());
+
+        // A version newer than the installed one is not explained by a restart: pending.
+        services.Engines = new(["3.9.6"], false, [new("codex", "3.9.6", null)]);
         Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Equal("pending", Row(profile).GetProperty("state").GetString());
+
+        // Every conversation on the installed version: success.
+        services.Engines = new(["3.9.5"], false, [new("codex", "3.9.5", null)]);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal("success", Row(profile).GetProperty("state").GetString());
+        Assert.Equal("runtime-verified", Row(profile).GetProperty("profiles")[0].GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public void InUseNamesEachAiAppAndVersionKept()
+    {
+        Assert.Equal("3 Claude conversations keep 3.20.13, 1 Claude conversation keeps 3.20.17, 1 Antigravity conversation keeps 3.20.17",
+            Maintainer.InUse(
+            [
+                new("antigravity", "3.20.17", null), new("claude", "3.20.17", null), new("claude", "3.20.13", null),
+                new("claude", "3.20.13", null), new("claude", "3.20.18", null), new("claude", "3.20.13", null),
+            ], "3.20.18"));
     }
 
     // NexusBrowser with Chrome closed counted as an unattested extension: "pending", retryable, and its installer run
@@ -669,7 +787,7 @@ public class MaintainerTests
         services.Installed["windows"] = "3.9.4";
 
         services.EngineSha = services.OwnSha;  // the engine already is the published one: it maintains the products
-        Assert.Equal(2, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
         Assert.Equal((1, 2), (services.EngineRuns, services.Installs));  // one more installer run, no engine run
     }
 
@@ -684,7 +802,7 @@ public class MaintainerTests
         // The task's own command line (no --current, no --force): the published release is never consulted.
         var services = new FakeServices(profile.Folders) { TestRelease = new TestRelease(catalog, engines), EngineTag = "v1.6.35" };
         var maintainer = new Maintainer(services);
-        Assert.Equal(2, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
         Assert.DoesNotContain("NexusSystem", services.Downloads);
         Assert.Null(services.InstalledEngine);
         Assert.Equal(("1.6.36", "v1.6.36"), (Status(profile).GetProperty("latest").GetString(), Status(profile).GetProperty("catalogue").GetString()));
@@ -854,7 +972,7 @@ public class MaintainerTests
         using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
         var services = new FakeServices(profile.Folders);
         var maintainer = new Maintainer(services);
-        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         var status = Status(profile);
         Assert.Equal("1.6.36", status.GetProperty("managerVersion").GetString());
         Assert.True(status.GetProperty("durationMs").GetInt64() >= 0);
@@ -863,24 +981,24 @@ public class MaintainerTests
         Assert.NotNull(read.DurationMs);
 
         var first = Assert.Single(History(profile));
-        Assert.Equal((1, "1.6.36", "pending"), (first.GetProperty("v").GetInt32(), first.GetProperty("engine").GetString(), first.GetProperty("state").GetString()));
+        Assert.Equal((1, "1.6.36", "success"), (first.GetProperty("v").GetInt32(), first.GetProperty("engine").GetString(), first.GetProperty("state").GetString()));
         Assert.True(first.GetProperty("ms").GetInt64() >= 0);
         var changed = Assert.Single(first.GetProperty("products").EnumerateArray());
-        Assert.Equal(("windows", "pending", "3.9.5"), (changed.GetProperty("key").GetString(), changed.GetProperty("state").GetString(), changed.GetProperty("installed").GetString()));
+        Assert.Equal(("windows", "installed-in-use", "3.9.5"), (changed.GetProperty("key").GetString(), changed.GetProperty("state").GetString(), changed.GetProperty("installed").GetString()));
         var installer = Assert.Single(first.GetProperty("installers").EnumerateArray());
         Assert.Equal((0, true), (installer.GetProperty("exit").GetInt32(), installer.GetProperty("ok").GetBoolean()));
         Assert.True(File.Exists(installer.GetProperty("log").GetString()));
         Assert.DoesNotContain("fixture credential", File.ReadAllText(MaintenanceUpdates.HistoryPath(profile.Folders)));
 
         // Nothing changed: the line says the run happened, without repeating the products.
-        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         var second = History(profile)[1];
         Assert.Empty(second.GetProperty("products").EnumerateArray());
         Assert.Empty(second.GetProperty("installers").EnumerateArray());
 
         // Bounded: past 1 MB the file becomes history.1.jsonl and a new one starts.
         File.WriteAllText(MaintenanceUpdates.HistoryPath(profile.Folders), new string('x', 1_100_000) + "\n");
-        Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.True(File.Exists(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "history.1.jsonl")));
         Assert.Single(History(profile));
     }

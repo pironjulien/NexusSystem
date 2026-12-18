@@ -167,7 +167,7 @@ public sealed class MaintenanceReceipt
                 WriteText(json, "was", known ? was.State : null);
                 WriteText(json, "installed", row.InstalledVersion);
                 WriteText(json, "published", row.PublishedVersion);
-                if (row.State is "failed" or "pending" or "unsupported") json.WriteString("message", Bounded(row.Message));
+                if (row.State is "failed" or "pending" or "unsupported" or "installed-in-use") json.WriteString("message", Bounded(row.Message));
                 if (row.Log is not null) json.WriteString("log", row.Log);
                 json.WriteEndObject();
             }

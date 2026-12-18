@@ -62,7 +62,11 @@ cooperative and waits for owned tabs and outstanding work to be released.
 
 Maintenance never closes an AI app or kills a working connection. If a host cannot reload its plugins safely
 through a supported interface, the update remains **installed, activation pending** until that host's next normal
-reload or connection. A new test client is useful for qualification, but does not prove that an existing AI session
+reload or connection. For NexusWindows, whose every conversation runs its own engine, an older engine still attested by its own runtime
+receipt is the normal case after an update, not a fault: the product's row is **`installed-in-use`** (counted as up to
+date, exit code 0), and its message names each AI app and the version it keeps until that conversation restarts.
+`pending` stays for what is not known: an engine without a valid receipt, or a version newer than the installed one.
+A new test client is useful for qualification, but does not prove that an existing AI session
 has switched versions. Similarly, an updated skill on disk does not prove it was reread by a conversation.
 
 The maintenance result at `~\.nexus\status\nexussystem-update.json` distinguishes the published release,

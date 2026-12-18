@@ -12,6 +12,17 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - App: NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
   description is now checked by a test.
 
+## [1.12.13] - 2026-12-18
+
+### Fixed
+- Maintenance no longer reports NexusWindows as "pending" because conversations opened before an update keep their
+  older engine: that normal wait now has its own state, `installed-in-use`, which counts as up to date, and its message
+  names each AI app and the version it keeps (for example "3 Claude conversations keep 3.20.13, 1 Antigravity
+  conversation keeps 3.20.17: the installed version applies when they restart. Nothing to do."). "pending" is kept
+  for what is really unknown: an engine without a valid runtime receipt, or a version newer than the installed one.
+- The stable launcher that NexusWindows' installer sets aside while it runs (`NexusWindows.exe.old-<id>`) is no longer
+  taken for an unattested engine, which also hid the attested engine below it.
+
 ## [1.12.12] - 2026-12-16
 
 ### Fixed
@@ -1706,7 +1717,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.12...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.13...HEAD
+[1.12.13]: https://github.com/pironjulien/NexusSystem/compare/v1.12.12...v1.12.13
 [1.12.12]: https://github.com/pironjulien/NexusSystem/compare/v1.12.11...v1.12.12
 [app 1.0.30.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.12
 [1.12.11]: https://github.com/pironjulien/NexusSystem/compare/v1.12.10...v1.12.11

@@ -95,7 +95,8 @@ returns at once while its `nextCheckAt` is ahead; from the Claude Store app, sta
 `Invoke-CimMethod Win32_Process Create`, and wait for that process: a child of the packaged app inherits its redirected
 AppData, so `setup` misses the real AI app configs, as on 16/12/2026), then read
 `%USERPROFILE%\.nexus\status\nexussystem-update.json` and check that the product reached the new version (exit code
-2, state `pending`: installed, running sessions keep their engine until a normal reload). Between releases, changes are tested from the working folder.
+0, row state `installed-in-use`: installed, conversations opened before keep their engine until they restart, each AI
+app and version named in its message; `pending`, exit code 2, only for an unattested engine). Between releases, changes are tested from the working folder.
 
 Claude Code and Codex read the catalog from `main`: no NexusSystem release is needed for a plugin or engine update.
 A NexusSystem release (`vX.Y.Z` here) is needed only when `get-nexus.ps1` or the maintenance engine
