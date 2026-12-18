@@ -18,6 +18,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   does), and a receipt left "checking" by a dead run never counts as recent.
 - This catalog pins nexus-browser 2.43.2 and nexus-android 1.0.14.
 
+## [app 1.0.32.0] - 2026-12-18
+
+### Changed
+- Installs the NexusSystem 1.12.19 maintenance engine: the hourly check is postponed only by the previous hourly run,
+  so a forced check no longer delays it, and a check interrupted midway no longer counts as recent.
+
+### Fixed
+- Claude Desktop: a server declared in its own configuration is shown with that configuration's state, and a Claude
+  Code plugin counts for it only when it is really installed.
+
 ## [app 1.0.31.0] - 2026-12-18
 
 ### Changed
@@ -1778,6 +1788,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.19...HEAD
 [1.12.19]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...v1.12.19
+[app 1.0.32.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.19
 [app 1.0.31.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.18
 [1.12.18]: https://github.com/pironjulien/NexusSystem/compare/v1.12.17...v1.12.18
 [1.12.17]: https://github.com/pironjulien/NexusSystem/compare/v1.12.16...v1.12.17

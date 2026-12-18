@@ -6,6 +6,17 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.32.0] - 2026-12-18
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.19 : la vérification horaire n'est plus repoussée que par la
+  vérification horaire précédente, si bien qu'une vérification forcée ne la retarde plus, et une vérification
+  interrompue en cours de route ne compte plus comme récente.
+
+### Corrigé
+- Claude Desktop : un serveur déclaré dans sa propre configuration s'affiche avec l'état de cette configuration, et un
+  plugin Claude Code ne compte pour lui que s'il est réellement installé.
+
 ## [app 1.0.31.0] - 2026-12-18
 
 ### Modifié
