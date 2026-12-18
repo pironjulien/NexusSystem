@@ -24,6 +24,10 @@ English by default; French available when Windows is in French.
 
 - Work in the product's own repository (`NexusHarness\<Product>`, one public repository per product).
 - Run the product's `test.ps1` (xUnit and the product's own checks) until it is green.
+- A change that touches a guardrail (confirmations, accords, which device, account or window is acted on, what is
+  refused) gets an independent review before its release: another AI or a fresh agent reads the diff, not the author's
+  conclusions, and returns file:line, scenario and severity; the author fixes and tests each finding first. NexusAndroid
+  1.0.10 and 1.0.11 shipped on their own tests alone and each review then found real defects (fixed in 1.0.11, 1.0.12).
 - NexusSystem app: the user's PC runs the Microsoft Store app, the very build the public gets (since 2026-11-04:
   certification is fast). A change is checked before submission with `app/tools/capture.ps1` (every page, both
   languages and themes, on a made-up profile) and the test package; after certification, `winget install --id
