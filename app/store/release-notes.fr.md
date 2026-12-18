@@ -6,6 +6,17 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.31.0] - 2026-12-18
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.18 : les conversations ouvertes avant une mise à jour, qui
+  gardent leur version jusqu'à leur redémarrage, ne sont plus signalées « en attente », et chaque vérification horaire
+  laisse une ligne dans son historique.
+
+### Corrigé
+- La tuile d'accueil de NexusFree affichait la clé brute `Free.About` au lieu de sa description ; la description de
+  chaque produit intégré est désormais vérifiée par un test.
+
 ## [app 1.0.30.0] - 2026-12-16
 
 ### Modifié

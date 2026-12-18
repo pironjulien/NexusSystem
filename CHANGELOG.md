@@ -8,8 +8,14 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.31.0] - 2026-12-18
+
+### Changed
+- Installs the NexusSystem 1.12.18 maintenance engine: conversations opened before an update, which keep their
+  version until they restart, are no longer reported as pending, and every hourly check leaves a line in its history.
+
 ### Fixed
-- App: NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
+- NexusFree's home tile showed the raw key `Free.About` instead of its description; every built-in product's
   description is now checked by a test.
 
 ## [1.12.18] - 2026-12-18
@@ -1761,6 +1767,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...HEAD
+[app 1.0.31.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.18
 [1.12.18]: https://github.com/pironjulien/NexusSystem/compare/v1.12.17...v1.12.18
 [1.12.17]: https://github.com/pironjulien/NexusSystem/compare/v1.12.16...v1.12.17
 [1.12.16]: https://github.com/pironjulien/NexusSystem/compare/v1.12.15...v1.12.16
