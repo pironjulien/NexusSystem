@@ -97,7 +97,10 @@ public class InstallTests
                     .Concat(Directory.Exists(Path.Combine(local, "Claude-Data")) ? Directory.GetDirectories(Path.Combine(local, "Claude-Data")) : []);
                 foreach (var folder in folders.Where(f => Directory.Exists(f) && Directory.GetFiles(f, ".user-data-left.*").Length == 0))
                     if (ReadJson(Path.Combine(folder, "claude_desktop_config.json"))?["mcpServers"]?[server] is JsonObject found) return found.DeepClone().AsObject();
-                return null;
+                // NexusBrowser 2.43.1 and NexusAndroid 1.0.13 write no entry beside their enabled Claude Code plugin: the
+                // Claude app loads that plugin (two servers per session otherwise). It is what the app reaches.
+                return (bool?)ReadJson(Path.Combine(Home, ".claude", "settings.json"))?["enabledPlugins"]?[$"{server}@nexus-plugins"] == true
+                    ? Declared("claude-code", product) : null;
             }
             case "codex":
             {
