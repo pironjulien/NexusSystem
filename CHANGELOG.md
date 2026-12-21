@@ -8,7 +8,7 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
-## [1.12.20] - 2026-12-21
+## [1.12.21] - 2026-12-21
 
 ### Changed
 - An hourly run with nothing new no longer runs the AI apps' plugin commands (some 20 seconds, twice per app, Codex's
@@ -23,6 +23,11 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - A published maintenance engine that cannot take its place, that Windows does not start (blocked or removed by an
   antivirus) or that crashes no longer leaves the task without a working engine: the previous one is put back, keeps
   the products up to date, says why (`refusedEngine` in the receipt), and tries that same file again a day later.
+- This catalog pins nexus-windows 3.22.0, nexus-keypad 1.12.1 and nexus-free 1.6.9.
+
+## [1.12.20] - 2026-12-21
+
+Not released (NexusWindows 3.22.0 came out during its installation check, which its catalog did not pin): see 1.12.21.
 
 ## [1.12.19] - 2026-12-18
 
@@ -1802,7 +1807,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.20...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.21...HEAD
+[1.12.21]: https://github.com/pironjulien/NexusSystem/compare/v1.12.20...v1.12.21
 [1.12.20]: https://github.com/pironjulien/NexusSystem/compare/v1.12.19...v1.12.20
 [1.12.19]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...v1.12.19
 [app 1.0.32.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.19
