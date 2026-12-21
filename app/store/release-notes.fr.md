@@ -15,6 +15,9 @@ ou dépasse 1 500 caractères.
 ### Modifié
 - L'activité de vos IA et les guides sont maintenant deux onglets d'une même carte : chacun se lit en entier.
 - Le premier démarrage sans réseau montre la liste complète des produits.
+- Première version du Store depuis la 1.0.32.0 : elle apporte aussi la 1.0.33.0 (téléchargement de 32 Mo au lieu de 118,
+  code natif) et la 1.0.34.0 (NexusKeypad en attente de votre accord dans Logi Options+ est signalé, avec les étapes),
+  remplacées avant leur publication.
 
 ## [app 1.0.34.0] - 2026-12-22
 

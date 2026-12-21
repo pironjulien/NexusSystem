@@ -17,6 +17,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 ### Changed
 - What your AI apps did and the guides are now two tabs of one card, so each can be read in full.
 - The first start without a network shows the complete product list.
+- First Store version since 1.0.32.0: it also brings 1.0.33.0 (a 32 MB download instead of 118 MB, native code) and
+  1.0.34.0 (NexusKeypad awaiting your approval in Logi Options+ is said, with the steps), replaced before publication.
 
 ## [app 1.0.34.0] - 2026-12-22
 
