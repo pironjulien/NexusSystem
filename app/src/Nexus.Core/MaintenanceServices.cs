@@ -453,6 +453,16 @@ public partial class MaintenanceServices(UserFolders folders)
         return running ? PluginLoad.Unconfirmed : PluginLoad.NotRunning;
     }
 
+    /// <summary>
+    /// What Logi Options+ did with the NexusKeypad installed here, read now (the app shows it as it changes, without
+    /// waiting for the next maintenance run); null when the complete edition is not installed or is being replaced.
+    /// </summary>
+    public PluginLoad? InstalledKeypadLoad()
+    {
+        try { return InstalledVersion(MaintenanceProduct.All.Single(p => p.Key == "keypad")) is { } version ? KeypadLoad(version) : null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>When NexusKeypad itself recorded a load of this version, or null.</summary>
     DateTimeOffset? KeypadRecordedLoad(string version)
     {

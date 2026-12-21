@@ -910,6 +910,26 @@ public class MaintainerTests
         Assert.Equal(0, services.Installs);
     }
 
+    // What the app shows, read live: nothing without the complete edition's package, then what Logi Options+ did with it.
+    [Fact]
+    public void InstalledKeypadLoadReadsTheInstalledPackage()
+    {
+        using var profile = new FakeProfile();
+        var services = new LiveLogi(profile.Folders);
+        KeypadLogged(profile, false, "1.12.2", DateTimeOffset.UtcNow.AddMinutes(-5));
+        Assert.Null(services.InstalledKeypadLoad());
+        var package = profile.Write(@"AppData\Local\Logi\LogiPluginService\Plugins\NexusKeypad\metadata\LoupedeckPackage.yaml", "name: NexusKeypad\nversion: 1.12.2\n");
+        Assert.Equal(PluginLoad.Refused, services.InstalledKeypadLoad());
+        using (new FileStream(package, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Assert.Null(services.InstalledKeypadLoad());
+        KeypadLogged(profile, true, "1.12.2", DateTimeOffset.UtcNow);
+        Assert.Equal(PluginLoad.Loaded, services.InstalledKeypadLoad());
+    }
+
+    sealed class LiveLogi(UserFolders folders) : MaintenanceServices(folders)
+    {
+        public override (bool Installed, bool Running) LogiPluginService() => (true, true);
+    }
+
     [Fact]
     public void KeypadLoadFollowsTheNewestRecordOfTheInstalledVersion()
     {

@@ -6,7 +6,8 @@ using Windows.ApplicationModel.DataTransfer;
 namespace Nexus.App.Pages;
 
 /// <summary>What the app shows of a product on this PC: installed or not, its version, the newest published one.</summary>
-sealed record ProductView(Product Product, bool Installed, string? Version, string? Latest, Unfit? Unfit, bool Pending = false)
+sealed record ProductView(Product Product, bool Installed, string? Version, string? Latest, Unfit? Unfit, bool Pending = false,
+    PluginLoad? Load = null)
 {
     public bool UpdateAvailable => Installed && Version is not null && Latest is not null && ProductState.CompareVersions(Latest, Version) > 0;
 }
@@ -48,8 +49,10 @@ static class Catalog
         var unfit = product.Availability == Availability.Ready ? Products.Why(product, found, folders) : null;
         var installed = product.Availability != Availability.NotPublic && ProductUpdates.IsInstalled(product, found, folders);
         var version = installed ? ProductUpdates.InstalledVersion(product, folders) : null;
+        // NexusKeypad's files in place are not a running keypad: Logi Options+ may await the user's approval.
+        var load = installed && product == Products.Keypad ? new MaintenanceServices(folders).InstalledKeypadLoad() : null;
         ProductView view;
-        lock (Latest) view = new ProductView(product, installed, version, Latest.GetValueOrDefault(product.Key), unfit);
+        lock (Latest) view = new ProductView(product, installed, version, Latest.GetValueOrDefault(product.Key), unfit, Load: load);
         lock (Updating) if (Updating.Contains(product.Key)) return view with { Pending = true };
         lock (Handed)
         {
@@ -83,7 +86,7 @@ static class Catalog
 
     /// <summary>What the pages compare to redraw a card only when its state changed.</summary>
     public static string Signature(ProductView view) =>
-        $"{view.Product.Key}|{view.Installed}|{view.Version}|{view.Latest}|{view.Unfit}|{view.Pending}";
+        $"{view.Product.Key}|{view.Installed}|{view.Version}|{view.Latest}|{view.Unfit}|{view.Pending}|{view.Load}";
 
     /// <summary>
     /// The newest version of every product, in parallel: the Store's served package for a Store product (its GitHub
@@ -159,6 +162,8 @@ static class Catalog
         { Installed: false } => Ui.State(Text.Get("State.NotInstalled"), "TextFillColorDisabledBrush"),
         { Product.StoreUrl: not null, Version: null } => Ui.State(Text.Get("State.Store"), "SystemFillColorSuccessBrush"),
         { UpdateAvailable: true } => Ui.State(Text.Format("State.Update", view.Latest!), "SystemFillColorCautionBrush"),
+        { Load: PluginLoad.Refused } => Ui.State(Text.Get("State.ToApprove"), "SystemFillColorCautionBrush"),
+        { Load: PluginLoad.Unconfirmed } => Ui.State(Text.Get("State.NotLoaded"), "SystemFillColorCautionBrush"),
         { Version: { } version, Latest: not null } => Ui.State(Text.Format("State.UpToDate", version), "SystemFillColorSuccessBrush"),
         { Version: { } version } => Ui.State(Text.Format("State.InstalledVersion", version), "SystemFillColorSuccessBrush"),
         _ => Ui.State(Text.Get("State.Installed"), "SystemFillColorSuccessBrush"),

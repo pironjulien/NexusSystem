@@ -6,6 +6,16 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.34.0] - 2026-12-22
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.22 : un plugin Relay, Android ou Free en retard suit son moteur, et
+  NexusKeypad reste en attente tant que Logi Options+ ne l'a pas chargé.
+
+### Corrigé
+- NexusKeypad s'affichait à jour alors que Logi Options+ attendait votre accord pour le charger (triangles jaunes sur le
+  pad). L'appli le dit maintenant, avec les étapes pour l'approuver, et repasse à « À jour » quelques secondes après.
+
 ## [app 1.0.33.0] - 2026-12-22
 
 ### Modifié

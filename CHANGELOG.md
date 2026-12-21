@@ -8,6 +8,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.34.0] - 2026-12-22
+
+### Changed
+- Installs the NexusSystem 1.12.22 maintenance engine: a late Relay, Android or Free plugin follows its engine, and
+  NexusKeypad stays pending until Logi Options+ has loaded it.
+
+### Fixed
+- NexusKeypad was shown up to date while Logi Options+ awaited your approval to load it (yellow triangles on the pad).
+  The app now says so, with the steps to approve it, and returns to "up to date" a few seconds after you did.
+
 ## [1.12.22] - 2026-12-21
 
 ### Fixed
@@ -23,7 +33,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   (installed, awaiting that approval) is no longer a failed update, nor a failed installation in `get-nexus.ps1`, which
   lists the approval under "Left to you". An absent Logi Options+ is not reported, a closed one only when its log shows
   it kept the installed version off.
-- This catalog pins nexus-relay 1.21.0, nexus-android 1.0.16, nexus-keypad 1.12.2 and nexus-free 1.7.0.
+- This catalog pins nexus-relay 1.21.0, nexus-android 1.0.16, nexus-browser 2.44.0, nexus-keypad 1.12.2 and
+  nexus-free 1.7.0.
 
 ## [app 1.0.33.0] - 2026-12-22
 
@@ -1833,6 +1844,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...HEAD
+[app 1.0.34.0]: https://github.com/pironjulien/NexusSystem/commit/@@SHA@@
 [1.12.22]: https://github.com/pironjulien/NexusSystem/compare/v1.12.21...v1.12.22
 [app 1.0.33.0]: https://github.com/pironjulien/NexusSystem/commit/ede6429d38730e37fa389866e8a87fad76fcf8e9
 [1.12.21]: https://github.com/pironjulien/NexusSystem/compare/v1.12.20...v1.12.21

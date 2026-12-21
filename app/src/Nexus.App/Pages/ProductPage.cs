@@ -359,6 +359,14 @@ public sealed partial class ProductPage : UserControl
                     status.Children.Add(Ui.Mark(plugin, $"{product.Device} · {Text.Get(plugin ? "PluginInstalled" : "PluginMissing")}"));
                     if (plugin)
                     {
+                        // Rebuilt at every refresh: gone a few seconds after the user approved it.
+                        if (new MaintenanceServices(folders).InstalledKeypadLoad() is (PluginLoad.Refused or PluginLoad.Unconfirmed) and var load)
+                        {
+                            var refused = load == PluginLoad.Refused;
+                            status.Children.Add(Ui.Mark(false, Text.Get(refused ? "State.ToApprove" : "State.NotLoaded")));
+                            status.Children.Add(Ui.Body(Text.Get(refused ? "Keypad.ApproveSteps" : "Keypad.NotLoadedSteps")));
+                            todo = true;
+                        }
                         var keys = Declarations.KeypadKeysPlaced(folders);
                         status.Children.Add(Ui.Mark(keys, Text.Get(keys ? "Keypad.KeysPlaced" : "Keypad.KeysMissing")));
                         todo |= !keys;
