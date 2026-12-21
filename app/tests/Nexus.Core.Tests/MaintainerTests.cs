@@ -786,6 +786,38 @@ public class MaintainerTests
         if (state == "pending") Assert.Contains("codex still has plugin", row.GetProperty("message").GetString());
     }
 
+    [Theory]
+    [InlineData(null, 2, "pending")]
+    [InlineData("another catalogue", 0, "success")]
+    public async Task AnHourlyRunAsksAnUnchangedCatalogueForALatePluginOnlyOnce(string? kept, int code, string state)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Found = ["codex"], PluginsOnDisk = false, PluginVersion = "1.20.2", KeptCatalogue = kept, Stamp = "catalogue 1" };
+        services.Installed.Clear();
+        services.Installed["relay"] = "1.21.0";
+        services.Tags["NexusRelay"] = "v1.21.0";
+        async Task<int> Refreshes(int expected, string expectedState)
+        {
+            if (File.Exists(MaintenanceUpdates.StatusPath(profile.Folders))) EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+            var before = services.PluginRefresh;
+            Assert.Equal(expected, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+            Assert.Equal(expectedState, Row(profile).GetProperty("state").GetString());
+            return services.PluginRefresh - before;
+        }
+        Assert.Equal(1, await Refreshes(code, state));
+        var message = Row(profile).GetProperty("message").GetString();
+        Assert.Equal(0, await Refreshes(code, state));
+        Assert.Equal(0, await Refreshes(code, state));
+        Assert.Equal(message, Row(profile).GetProperty("message").GetString());
+        // The catalogue changes: asked at once, and the plugin follows.
+        (services.Stamp, services.PluginVersion, services.KeptCatalogue) = ("catalogue 2", "1.21.0", null);
+        Assert.Equal(1, await Refreshes(0, "success"));
+        // Files that disappear with the same catalogue are refreshed at once.
+        Assert.Equal(1, await Refreshes(0, "success"));
+        services.PluginsOnDisk = true;
+        Assert.Equal(0, await Refreshes(0, "success"));
+    }
+
     [Fact]
     public async Task ADisabledOrUndeclaredPluginOfAnInstallerOnlyProductIsLeftAlone()
     {

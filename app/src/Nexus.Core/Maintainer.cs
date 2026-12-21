@@ -351,11 +351,15 @@ public sealed partial class Maintainer(MaintenanceServices services)
     /// </summary>
     bool PluginsUnchanged(MaintenanceReceipt state, MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> active, JsonElement? old, string? stamp, string published)
     {
-        if (state.Mode != "hourly" || services.TestRelease is not null || stamp is null || old is not { } row || row.Text("pluginsCatalogue") != stamp) return false;
-        if (When(row.Text("pluginsRefreshedAt")) is not { } at || DateTimeOffset.UtcNow - at is var since && (since < TimeSpan.Zero || since >= PluginRefreshInterval)) return false;
+        if (!CatalogueAlreadyRead(state, old, stamp) || old is not { } row) return false;
         if (row.Item("profiles") is { ValueKind: JsonValueKind.Array } routes && routes.EnumerateArray().Any(r => r.Text("route") == "catalogue" && r.Text("state") == "kept")) return false;
         return services.PluginsCurrent(product, active, published);
     }
+
+    /// <summary>An hourly run, and the public catalogue is the one this product's plugins were last refreshed from, less than a day ago.</summary>
+    bool CatalogueAlreadyRead(MaintenanceReceipt state, JsonElement? old, string? stamp) =>
+        state.Mode == "hourly" && services.TestRelease is null && stamp is not null && old is { } row && row.Text("pluginsCatalogue") == stamp &&
+        When(row.Text("pluginsRefreshedAt")) is { } at && DateTimeOffset.UtcNow - at is var since && since >= TimeSpan.Zero && since < PluginRefreshInterval;
 
     /// <summary>What a deferred NexusBrowser activation waits on, as observed: unattested parts and the running versions.</summary>
     internal static string Blocker(LoadedEngines loaded) =>
@@ -420,7 +424,17 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
                     var routes = found.Where(ai => ai is "claude-code" or "codex" && product.Targets.Contains(ai) && !skip.Contains(ai))
                         .Select(ai => Profile(product, ai)).Where(r => r.Route == "catalogue").ToList();
-                    if (routes.Count > 0 && !services.PluginsCurrent(product, routes, published))
+                    var before = Before(product.Key);
+                    if (routes.Count == 0 || services.PluginsCurrent(product, routes, published)) { /* nothing late */ }
+                    else if (CatalogueAlreadyRead(state, before, stamp))
+                    {
+                        // This very catalogue already left the plugin late (not pinned yet, or the user's own): the AI apps'
+                        // command lines would bring nothing more, and Codex downloads its whole remote catalogue for them.
+                        (simple.PluginsRefreshedAt, simple.PluginsCatalogue) = (When(before!.Value.Text("pluginsRefreshedAt")), stamp);
+                        if (before.Value.Text("state") == "pending")
+                            (simple.State, simple.ActivationPending, simple.Message) = ("pending", true, before.Value.Text("message") ?? simple.Message);
+                    }
+                    else
                     {
                         await services.MaintainPluginsAsync(product, routes, cancel).ConfigureAwait(false);
                         var late = routes.Where(r => r.State != "kept" &&
@@ -429,8 +443,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         {
                             (simple.State, simple.ActivationPending) = ("pending", true);
                             simple.Message = $"Published version installed; {string.Join(", ", late.Select(r => $"{r.Key} still has plugin {r.PluginVersion ?? "none"}"))}: " +
-                                "the published catalogue has not supplied this product version yet; retried at the next run.";
+                                "the published catalogue has not supplied this product version yet; retried as soon as it changes.";
                         }
+                        // Kept only while something stays late: files that disappear later are refreshed at once.
+                        if (late.Count > 0 || routes.Any(r => r.State == "kept"))
+                            (simple.PluginsRefreshedAt, simple.PluginsCatalogue) = (DateTimeOffset.UtcNow, stamp);
                     }
                 }
                 catch (Exception error) when (error is not OperationCanceledException)

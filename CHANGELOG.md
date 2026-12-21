@@ -14,7 +14,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - NexusRelay, NexusAndroid and NexusFree were reported up to date as soon as their engine was, without a look at their
   plugin: Claude Code kept the previous version's hooks and guide until one of its own next starts (NexusRelay 1.21.0
   beside its 1.20.2 plugin on 2026-12-21). The maintenance now reads the plugin files on disk at every run and updates a
-  late one through its AI app; when the catalogue does not supply that version yet, the product says so ("pending").
+  late one through its AI app; when the catalogue does not supply that version yet, the product says so ("pending")
+  and the AI apps' commands wait for the catalogue to change.
 - This catalog pins nexus-relay 1.21.0, nexus-android 1.0.16, nexus-keypad 1.12.2 and nexus-free 1.7.0.
 
 ## [app 1.0.33.0] - 2026-12-22
