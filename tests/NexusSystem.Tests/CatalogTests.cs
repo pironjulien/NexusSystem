@@ -137,10 +137,12 @@ public class CatalogTests
         foreach (var (eventName, groups) in events)
         {
             var hook = Assert.Single(Assert.Single(groups!.AsArray())!["hooks"]!.AsArray())!;
-            Assert.Equal("powershell", (string?)hook["shell"]);
+            // "args": Claude Code starts cmd.exe itself, without a shell (NexusKeypad 1.12.1; a PowerShell cost 200 ms per event).
+            Assert.Null(hook["shell"]);
             Assert.True((bool?)hook["async"], $"{eventName}: the pad never slows Claude down");
-            Assert.Equal($"try {{ & (Join-Path $env:LOCALAPPDATA 'NexusKeypad\\hook\\nexuskeypad-hook.exe') claude {eventName} }} catch {{}}",
-                (string?)hook["command"]);
+            Assert.Equal("cmd.exe", (string?)hook["command"]);
+            Assert.Equal(["/d", "/c", "cd", "/d", "%LOCALAPPDATA%\\NexusKeypad\\hook", "2>nul", "&&", ".\\nexuskeypad-hook.exe", "claude", eventName, "||", "exit", "0"],
+                hook["args"]!.AsArray().Select(a => (string?)a));
         }
     }
 
