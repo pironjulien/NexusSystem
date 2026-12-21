@@ -65,12 +65,14 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
 
     public override Task<PublishedFile> PublishedEngineAsync(CancellationToken cancel)
     {
+        if (NetworkFailure) throw new HttpRequestException("network unavailable");
         Downloads.Add("NexusSystem");
         return Task.FromResult(new PublishedFile(EngineTag, EngineTag[1..], PublishedEngineName, EngineSha));
     }
 
     public override Task<string> InstallPublishedEngineAsync(PublishedFile published, string work, CancellationToken cancel)
     {
+        if (PlacementFailure is not null) throw PlacementFailure;
         InstalledEngine = MaintenanceUpdates.ExecutablePath(Folders);
         return Task.FromResult(InstalledEngine);
     }
@@ -78,7 +80,32 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override Task<int> RunEngineAsync(string engine, CancellationToken cancel)
     {
         EngineRuns++;
-        return Task.FromResult(7);
+        return EngineFailure is null ? Task.FromResult(EngineCode) : throw EngineFailure;
+    }
+
+    public Exception? PlacementFailure;
+    public int EngineCode = 2;
+    public Exception? EngineFailure;
+    public List<string> Restored = [];
+    public int RestoreBusy;
+    public override TimeSpan RestorePause => TimeSpan.Zero;
+    public override bool RestoreEngine(string sha256, string failedSha256)
+    {
+        Assert.Equal(EngineSha, failedSha256);
+        if (RestoreBusy-- > 0) throw new IOException("fixture: an antivirus holds the file");
+        Restored.Add(sha256);
+        return true;
+    }
+
+    /// <summary>The public catalogue's stamp; null, as when GitHub does not answer, by default.</summary>
+    public string? Stamp;
+    public bool PluginsOnDisk = true;
+    public override Task<string?> CatalogueStampAsync(CancellationToken cancel) => Task.FromResult(Stamp);
+    public override bool PluginsCurrent(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published)
+    {
+        if (!PluginsOnDisk) return false;
+        foreach (var route in routes) route.PluginVersion = published;
+        return true;
     }
 
     public override void CheckInstallerContract(string file, IReadOnlyList<string> parameters) =>
@@ -769,7 +796,7 @@ public class MaintainerTests
         Assert.Null(services.InstalledEngine);
 
         (services.Version, services.EngineTag, services.EngineSha) = ("1.6.36", "v1.6.37", new string('c', 64));
-        Assert.Equal(7, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));  // the published engine's own verdict
+        Assert.Equal(2, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));  // the published engine's own verdict
         Assert.Equal((1, 0), (services.EngineRuns, services.Installs));
         Assert.Equal(MaintenanceUpdates.ExecutablePath(profile.Folders), services.InstalledEngine);
         Assert.Equal("1.6.37", Status(profile).GetProperty("latest").GetString());
@@ -791,6 +818,170 @@ public class MaintainerTests
         services.EngineSha = services.OwnSha;  // the engine already is the published one: it maintains the products
         Assert.Equal(0, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
         Assert.Equal((1, 2), (services.EngineRuns, services.Installs));  // one more installer run, no engine run
+    }
+
+    // 2026-12-21: a published engine that Windows does not start (an antivirus removed it) or that crashes left the task
+    // starting a dead file for good. The previous engine comes back, and that same file waits a day before a new try.
+    [Theory]
+    [InlineData("blocked", "Win32Exception")]
+    [InlineData("crash", "0xC0000005")]
+    [InlineData("hang", "did not finish")]
+    public async Task APublishedEngineThatDoesNotRunIsReplacedByThePreviousOne(string failure, string said)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders)
+        {
+            Loaded = "3.9.5", EngineTag = "v1.6.37", EngineSha = new string('c', 64),
+            EngineFailure = failure switch { "blocked" => new System.ComponentModel.Win32Exception(225), "hang" => new TimeoutException("it did not finish"), _ => null },
+            EngineCode = unchecked((int)0xC0000005), RestoreBusy = 3,
+        };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(1, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(services.OwnSha, Assert.Single(services.Restored));
+        var receipt = Status(profile);
+        Assert.Equal(("failed", "1.6.37"), (receipt.GetProperty("state").GetString(), receipt.GetProperty("refusedEngine").GetProperty("version").GetString()));
+        Assert.Contains(said, receipt.GetProperty("message").GetString());
+        Assert.Contains("engine 1.6.36 was put back", History(profile)[^1].GetProperty("message").GetString());
+
+        // An offline run in between forgets nothing.
+        services.NetworkFailure = true;
+        EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+        Assert.Equal(1, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        services.NetworkFailure = false;
+        Assert.Equal("1.6.37", Status(profile).GetProperty("refusedEngine").GetProperty("version").GetString());
+
+        // The next runs maintain the products with the engine that works, say why, and do not take that file again.
+        for (var run = 1; run <= 2; run++)
+        {
+            EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+            Assert.Equal(2, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+            Assert.Equal(1, services.EngineRuns);
+            Assert.Equal("success", Row(profile).GetProperty("state").GetString());
+            Assert.Contains("1.6.37 could not be installed or did not run on this PC", Status(profile).GetProperty("message").GetString());
+        }
+
+        // A day later, or at once with another file, it is tried again.
+        (services.EngineFailure, services.EngineCode) = (null, 0);
+        EditStatus(profile, s =>
+        {
+            s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O");
+            s["refusedEngine"]!["at"] = DateTimeOffset.UtcNow.Add(-Maintainer.EngineRetryInterval).AddMinutes(-1).ToString("O");
+        });
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(2, services.EngineRuns);
+        Assert.Single(services.Restored);
+    }
+
+    [Fact]
+    public async Task AnEngineThatCannotBePlacedNeverStopsTheProductsMaintenance()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders)
+        {
+            Loaded = "3.9.5", EngineTag = "v1.6.37", EngineSha = new string('c', 64), PlacementFailure = new UnauthorizedAccessException("fixture: blocked"),
+        };
+        var maintainer = new Maintainer(services);
+        Assert.Equal(2, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal((0, 1), (services.EngineRuns, services.Installs));  // NexusWindows was updated all the same
+        Assert.Equal("success", Row(profile).GetProperty("state").GetString());
+        Assert.Equal("1.6.37", Status(profile).GetProperty("refusedEngine").GetProperty("version").GetString());
+        Assert.Contains("could not be installed", File.ReadAllText(MaintenanceUpdates.ErrorLogPath(profile.Folders)));
+
+        services.PlacementFailure = null;
+        EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+        Assert.Equal(2, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(0, services.EngineRuns);  // not again within the day
+        services.EngineSha = new string('d', 64);  // another published file is taken at once
+        EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+        await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken);
+        Assert.Equal(1, services.EngineRuns);
+    }
+
+    // Until 1.12.19 every hourly run ran the AI apps' plugin commands with nothing new (20 s, and two minutes more each
+    // time Codex downloaded its 240 MB remote catalogue again).
+    [Fact]
+    public async Task AnHourlyRunLeavesUnchangedPluginsAlone()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Installed = new() { ["windows"] = "3.9.5" }, Loaded = "3.9.5", Stamp = "catalogue 1" };
+        var maintainer = new Maintainer(services);
+        async Task<int> Refreshes(bool force = false)
+        {
+            if (File.Exists(MaintenanceUpdates.StatusPath(profile.Folders))) EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+            var before = services.PluginRefresh;
+            Assert.Equal(0, await maintainer.RunAsync(false, force, TestContext.Current.CancellationToken));
+            Assert.Equal("3.9.5", Row(profile).GetProperty("profiles")[0].GetProperty("pluginVersion").GetString());
+            return services.PluginRefresh - before;
+        }
+
+        Assert.Equal(1, await Refreshes());
+        Assert.Equal(0, await Refreshes());
+        Assert.Equal(0, await Refreshes());  // the refresh stays known from one receipt to the next
+        Assert.Equal(1, await Refreshes(force: true));
+        Assert.Equal(0, await Refreshes());
+        services.Stamp = "catalogue 2";
+        Assert.Equal(1, await Refreshes());
+        Assert.Equal(0, await Refreshes());
+        services.PluginsOnDisk = false;
+        Assert.Equal(1, await Refreshes());
+        services.PluginsOnDisk = true;
+        services.Stamp = null;  // GitHub does not answer: unknown is not unchanged
+        Assert.Equal(1, await Refreshes());
+        services.Stamp = "catalogue 2";
+        Assert.Equal(1, await Refreshes());
+        Assert.Equal(0, await Refreshes());
+        EditStatus(profile, s => s["products"]![0]!["pluginsRefreshedAt"] = DateTimeOffset.UtcNow.Add(-Maintainer.PluginRefreshInterval).AddMinutes(-1).ToString("O"));
+        Assert.Equal(1, await Refreshes());
+        EditStatus(profile, s => s["products"]![0]!["profiles"]![0]!["state"] = "kept");  // the user's own catalogue is looked at again
+        Assert.Equal(1, await Refreshes());
+    }
+
+    [Fact]
+    public void PluginsAreCurrentOnlyWhenTheirFilesAreThePublishedVersion()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        const string cache = @".codex\plugins\cache\nexus-plugins\nexus-windows\3.9.5\";
+        profile.Write(cache + @".codex-plugin\plugin.json", """{"name":"nexus-windows","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
+        profile.Write(cache + ".codex-mcp.json", "{}");
+        var guide = profile.Write(cache + @"skills\nexus-windows\SKILL.md", "guide");
+        var claude = Path.GetDirectoryName(profile.Write(@"claude-cache\skills\nexus-windows\SKILL.md", "guide"))!;
+        claude = Path.GetFullPath(Path.Combine(claude, "..", ".."));
+        void Claude(string version) => profile.Write(@".claude\plugins\installed_plugins.json",
+            JsonSerializer.Serialize(new { plugins = new Dictionary<string, object> { ["nexus-windows@nexus-plugins"] = new[] { new { scope = "user", version, installPath = claude } } } }));
+        Claude("3.9.5");
+        MaintenanceRoute[] routes = [new() { Key = "codex", State = "unknown", Route = "catalogue" }, new() { Key = "claude-code", State = "unknown", Route = "catalogue" },
+            new() { Key = "antigravity", State = "unknown", Route = "product" }];
+        Assert.False(PluginMaintenance.Current(Windows, routes, "3.9.6", profile.Folders));
+        Assert.All(routes, r => Assert.Null(r.PluginVersion));
+        Assert.True(PluginMaintenance.Current(Windows, routes, "3.9.5", profile.Folders));
+        Assert.Equal(["3.9.5", "3.9.5", null], routes.Select(r => r.PluginVersion));
+        Claude("3.9.4");
+        Assert.False(PluginMaintenance.Current(Windows, routes, "3.9.5", profile.Folders));
+        Claude("3.9.5");
+        File.Delete(guide);
+        Assert.False(PluginMaintenance.Current(Windows, routes, "3.9.5", profile.Folders));
+    }
+
+    // Two and a half minutes every four hours stayed unexplained for weeks: the history had only the run's total.
+    [Fact]
+    public async Task TheHistorySaysWhichStepsTookTheTime()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Loaded = "3.9.5" };
+        services.DuringRun = () =>
+        {
+            services.Clock.Add("codex plugin add", 900);
+            services.Clock.Add("codex plugin add", 1100);
+            services.Clock.Add("release checks", 40);
+        };
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var step = Assert.Single(History(profile)[^1].GetProperty("steps").EnumerateObject());
+        Assert.Equal(("codex plugin add", 2000L), (step.Name, step.Value.GetInt64()));
+        services.DuringRun = null;
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.False(History(profile)[^1].TryGetProperty("steps", out _));  // nothing slow, nothing carried over
+        Assert.Equal("codex plugin marketplace upgrade", CodexCommands.Name(["plugin", "marketplace", "upgrade", "nexus-plugins", "--json"]));
+        Assert.Equal("codex plugin add", CodexCommands.Name(["plugin", "add", "nexus-windows@nexus-plugins", "--json"]));
     }
 
     [Fact]

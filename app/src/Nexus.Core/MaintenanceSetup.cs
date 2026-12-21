@@ -50,7 +50,7 @@ public partial class MaintenanceSetup(UserFolders folders)
     }
 
     /// <summary>The last step of a replacement: the checked copy takes the engine's path.</summary>
-    protected virtual void MoveIntoPlace(string temporary, string destination) => File.Move(temporary, destination);
+    protected virtual void MoveIntoPlace(string temporary, string destination) => MaintenanceServices.Replace(temporary, destination);
 
     /// <summary>
     /// The engine the task starts; null when automatic updates are turned off in nexussystem.json. On the author's
@@ -96,7 +96,7 @@ public partial class MaintenanceSetup(UserFolders folders)
             throw new InvalidDataException($"SHA-256 mismatch for {Path.GetFileName(source.Path)}: it is not the published engine.");
         var folder = Path.GetDirectoryName(durable)!;
         Directory.CreateDirectory(folder);
-        if (File.Exists(durable) && MaintenanceServices.Sha256(durable).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (Holds(durable, source.Sha256))
         {
             RemoveSetAside(folder);
             return;
@@ -124,6 +124,31 @@ public partial class MaintenanceSetup(UserFolders folders)
         RemoveSetAside(folder);
     }
 
+    /// <summary>
+    /// The engine set aside by the last replacement takes its path back, because the new one does not run on this PC
+    /// (blocked or removed by an antivirus, or crashing): without it the task would start nothing, for good. An
+    /// engine that is neither missing, unreadable nor the failed one was installed meanwhile and is left there. False
+    /// when no engine set aside has this SHA-256.
+    /// </summary>
+    public bool RestoreEngine(string durable, string sha256, string failedSha256)
+    {
+        try { if (File.Exists(durable) && !MaintenanceServices.Sha256(durable).Equals(failedSha256, StringComparison.OrdinalIgnoreCase)) return true; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* blocked: replaced below */ }
+        var folder = Path.GetDirectoryName(durable)!;
+        if (!Directory.Exists(folder)) return false;
+        var aside = Directory.EnumerateFiles(folder, "NexusMaintenance.previous*.exe").FirstOrDefault(file => Holds(file, sha256));
+        if (aside is null) return false;
+        InstallEngineFile(new EngineFile(aside, sha256), durable);
+        return true;
+    }
+
+    /// <summary>The file exists with these bytes; one that cannot be read (an antivirus blocks it) does not.</summary>
+    static bool Holds(string file, string sha256)
+    {
+        try { return File.Exists(file) && MaintenanceServices.Sha256(file).Equals(sha256, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     static string SetAside(string durable)
     {
         var folder = Path.GetDirectoryName(durable)!;
@@ -134,7 +159,7 @@ public partial class MaintenanceSetup(UserFolders folders)
             // The previous engine still runs: this one steps aside under its own name.
             previous = Path.Combine(folder, $"NexusMaintenance.previous-{Guid.NewGuid():N}.exe");
         }
-        File.Move(durable, previous);
+        MaintenanceServices.Replace(durable, previous);
         return previous;
     }
 

@@ -52,6 +52,10 @@ public sealed class MaintenanceRow
     /// <summary>A retryable row only: when its installer last ran, and what blocked the activation then.</summary>
     public DateTimeOffset? RetriedAt { get; set; }
     public string? Blocker { get; set; }
+    /// <summary>When the catalogue plugins were last refreshed through the AI apps' command lines, and the stamp of the
+    /// public catalogue then: while both hold, an hourly run only checks the plugin files (Maintainer.PluginsUnchanged).</summary>
+    public DateTimeOffset? PluginsRefreshedAt { get; set; }
+    public string? PluginsCatalogue { get; set; }
     public string Message { get; set; } = "";
     public string? Log { get; set; }
     public List<MaintenanceRoute> Profiles { get; init; } = [];
@@ -79,6 +83,11 @@ public sealed class MaintenanceReceipt
     public string? ManagerVersion { get; set; }
     /// <summary>How long the run took, once it has ended (null while it is checking).</summary>
     public long? DurationMs { get; set; }
+    /// <summary>A published engine that did not start here: the previous one was put back and keeps maintaining the
+    /// products; that same file is not tried again before Maintainer.EngineRetryInterval.</summary>
+    public RefusedEngine? Refused { get; set; }
+    /// <summary>What took this run's time, for the history only: each step of a second or more, in milliseconds.</summary>
+    public IReadOnlyList<KeyValuePair<string, long>> Steps { get; set; } = [];
     /// <summary>The installers this run started, for the history only (each with its kept output).</summary>
     public List<InstallerRun> Installers { get; } = [];
 
@@ -111,6 +120,8 @@ public sealed class MaintenanceReceipt
                 json.WriteBoolean("retryable", row.Retryable);
                 if (row.Retryable && row.RetriedAt is { } retried) json.WriteString("retriedAt", retried.ToString("O", CultureInfo.InvariantCulture));
                 if (row.Retryable && row.Blocker is { } blocker) json.WriteString("blocker", blocker);
+                if (row.PluginsRefreshedAt is { } refreshed) json.WriteString("pluginsRefreshedAt", refreshed.ToString("O", CultureInfo.InvariantCulture));
+                if (row.PluginsCatalogue is { } stamp) json.WriteString("pluginsCatalogue", stamp);
                 json.WriteString("message", row.Message);
                 WriteText(json, "log", row.Log);
                 json.WriteStartArray("profiles");
@@ -132,6 +143,14 @@ public sealed class MaintenanceReceipt
             json.WriteEndArray();
             json.WriteString("message", Message);
             if (Handover is not null) json.WriteString("handover", Handover);
+            if (Refused is { } refused)
+            {
+                json.WriteStartObject("refusedEngine");
+                json.WriteString("version", refused.Version);
+                json.WriteString("sha256", refused.Sha256);
+                json.WriteString("at", refused.At.ToString("O", CultureInfo.InvariantCulture));
+                json.WriteEndObject();
+            }
             WriteText(json, "mode", Mode);
             WriteText(json, "managerVersion", ManagerVersion);
             if (DurationMs is { } duration) json.WriteNumber("durationMs", duration);
@@ -192,6 +211,12 @@ public sealed class MaintenanceReceipt
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+            if (Steps.Count > 0)
+            {
+                json.WriteStartObject("steps");
+                foreach (var (step, ms) in Steps) json.WriteNumber(step, ms);
+                json.WriteEndObject();
+            }
             if (statusError is not null) json.WriteString("statusError", Bounded(statusError));
             json.WriteEndObject();
         }
@@ -209,6 +234,40 @@ public sealed class MaintenanceReceipt
 /// <summary>One product installer run: its exit code (null when it could not be run to its end), its verdict and its
 /// output file under maintenance\logs.</summary>
 public sealed record InstallerRun(string Key, int? ExitCode, bool Succeeded, string Log);
+
+/// <summary>A published engine that could not run on this PC (blocked, removed or crashing), and when.</summary>
+public sealed record RefusedEngine(string Version, string Sha256, DateTimeOffset At);
+
+/// <summary>How long each step of a run takes (a command, an installer, a check), the same step added up.</summary>
+public sealed class StepClock
+{
+    readonly List<KeyValuePair<string, long>> steps = [];
+
+    public void Reset() => steps.Clear();
+
+    /// <summary>The steps of at least this many milliseconds, in the order they first ran.</summary>
+    public IReadOnlyList<KeyValuePair<string, long>> AtLeast(long milliseconds) => steps.Where(s => s.Value >= milliseconds).ToList();
+
+    public T Measure<T>(string step, Func<T> work)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { return work(); }
+        finally { Add(step, clock.ElapsedMilliseconds); }
+    }
+
+    public async Task<T> MeasureAsync<T>(string step, Func<Task<T>> work)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { return await work().ConfigureAwait(false); }
+        finally { Add(step, clock.ElapsedMilliseconds); }
+    }
+
+    public void Add(string step, long milliseconds)
+    {
+        var known = steps.FindIndex(s => s.Key == step);
+        if (known < 0) steps.Add(new(step, milliseconds)); else steps[known] = new(step, steps[known].Value + milliseconds);
+    }
+}
 
 /// <summary>A file of a published release, downloaded and checked against that release's SHA256SUMS.txt.</summary>
 public sealed record PublishedFile(string Tag, string Version, string Path, string Sha256);

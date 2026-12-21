@@ -243,6 +243,29 @@ public class MaintenanceSetupTests
     }
 
     [Fact]
+    public void TheEngineSetAsideComesBackWhenTheNewOneIsGoneOrDead()
+    {
+        using var profile = new FakeProfile();
+        var setup = new FakeSetup(profile.Folders);
+        var first = Fixture(profile, "engine 1");
+        setup.Install(first, null, start: false);
+        setup.Install(Fixture(profile, "engine 2"), null, start: false);
+        var second = MaintenanceServices.Sha256(Engine(profile));
+        File.Delete(Engine(profile));  // quarantined
+        Assert.True(setup.RestoreEngine(Engine(profile), first.Sha256, second));
+        Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
+
+        setup.Install(Fixture(profile, "engine 3"), null, start: false);  // there, but it does not run
+        var third = MaintenanceServices.Sha256(Engine(profile));
+        Assert.True(setup.RestoreEngine(Engine(profile), first.Sha256, second));  // installed meanwhile: left there
+        Assert.Equal("engine 3", File.ReadAllText(Engine(profile)));
+        Assert.True(setup.RestoreEngine(Engine(profile), first.Sha256, third));
+        Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
+        Assert.False(setup.RestoreEngine(Engine(profile), new string('0', 64), first.Sha256));  // no such copy
+        Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
+    }
+
+    [Fact]
     public void UpdateWhileTheEngineRunsSetsItAsideThenRemovesIt()
     {
         using var profile = new FakeProfile();

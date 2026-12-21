@@ -226,20 +226,22 @@ public partial class MaintenanceServices(UserFolders folders)
         Directory.CreateDirectory(work);
         var download = Path.Combine(work, published.Path);
         await DownloadVerifiedAsync("NexusSystem", published.Tag, published.Path, download, published.Sha256, cancel).ConfigureAwait(false);
+        // The same replacement as an installation: this engine, running, steps aside, and comes back if the published
+        // one cannot take its place (until 1.12.19 this path had its own copy, which left no engine at all then).
         var durable = MaintenanceUpdates.ExecutablePath(Folders);
-        var temporary = $"{durable}.{Environment.ProcessId}.tmp";
-        File.Copy(download, temporary, overwrite: true);
-        // A running engine can be renamed, not replaced: the previous one steps aside for the published one.
-        if (File.Exists(durable))
-        {
-            var previous = Path.Combine(Path.GetDirectoryName(durable)!, "NexusMaintenance.previous.exe");
-            try { File.Delete(previous); }
-            catch (IOException) { /* still running: it is replaced next time */ }
-            Replace(durable, previous);
-        }
-        Replace(temporary, durable);
+        new MaintenanceSetup(Folders).InstallEngineFile(new EngineFile(download, published.Sha256), durable);
         return durable;
     }
+
+    /// <summary>Puts this engine back at the durable path after the one that replaced it did not run.</summary>
+    public virtual bool RestoreEngine(string sha256, string failedSha256) =>
+        new MaintenanceSetup(Folders).RestoreEngine(MaintenanceUpdates.ExecutablePath(Folders), sha256, failedSha256);
+
+    /// <summary>Between two attempts to put this engine back: an antivirus holds the file it is scanning for a while.</summary>
+    public virtual TimeSpan RestorePause => TimeSpan.FromSeconds(5);
+
+    /// <summary>The published engine's whole first cycle, installers included, within the task's 30 minutes.</summary>
+    public static readonly TimeSpan HandOverTimeout = TimeSpan.FromMinutes(25);
 
     static async Task DownloadVerifiedAsync(string repository, string tag, string name, string file, string expected, CancellationToken cancel)
     {
@@ -253,7 +255,7 @@ public partial class MaintenanceServices(UserFolders folders)
     }
 
     /// <summary>Starts the durable engine for this cycle once the lock is released, and waits for its verdict.</summary>
-    public virtual Task<int> RunEngineAsync(string engine, CancellationToken cancel) => Task.Run(() => Run(engine, ["--current"]).Code, cancel);
+    public virtual Task<int> RunEngineAsync(string engine, CancellationToken cancel) => Task.Run(() => Run(engine, ["--current"], timeout: HandOverTimeout).Code, cancel);
 
     /// <summary>Exactly the parameters an update needs, read from the downloaded installer itself, never from its version.</summary>
     public virtual void CheckInstallerContract(string file, IReadOnlyList<string> parameters)
@@ -469,9 +471,35 @@ public partial class MaintenanceServices(UserFolders folders)
     /// <summary>The running engines of a product and the AI hosts that own them (live processes and endpoints only).</summary>
     public virtual LoadedEngines LoadedVersions(MaintenanceProduct product) => RuntimeObservation.Observe(product, Folders, NativeProcesses.Read());
 
+    /// <summary>What each step of the current run took.</summary>
+    public StepClock Clock { get; } = new();
+
+    readonly CatalogueRefresh catalogues = new();
+
+    /// <summary>
+    /// A stamp of the public catalogues on NexusSystem's main branch (Claude Code's and Codex's), or null when GitHub
+    /// does not answer. Unchanged, the AI apps' command lines have nothing new to fetch from them.
+    /// </summary>
+    public virtual async Task<string?> CatalogueStampAsync(CancellationToken cancel)
+    {
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var file in new[] { ".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json" })
+                hash.AppendData(await Http.Value.GetByteArrayAsync(new Uri($"https://raw.githubusercontent.com/{Owner}/NexusSystem/main/{file}"), cancel).ConfigureAwait(false));
+            return Convert.ToHexStringLower(hash.GetHashAndReset());
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException) { return null; }
+        catch (TaskCanceledException) when (!cancel.IsCancellationRequested) { return null; }
+    }
+
+    /// <summary>Whether every catalogue route's plugin files are already the published version, read from disk only.</summary>
+    public virtual bool PluginsCurrent(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published) =>
+        PluginMaintenance.Current(product, routes, published, Folders);
+
     /// <summary>Refreshes the public catalogue plugins of the routes that use them (Codex and Claude Code).</summary>
     public virtual Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, CancellationToken cancel) =>
-        Task.Run(() => PluginMaintenance.Refresh(product, routes, Folders, TestRelease?.Catalog), cancel);
+        Task.Run(() => PluginMaintenance.Refresh(product, routes, Folders, TestRelease?.Catalog, catalogues, Clock), cancel);
 
     /// <summary>
     /// How long one AI app command line may take. The task stops the whole run after 30 minutes

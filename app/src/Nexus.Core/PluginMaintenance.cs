@@ -18,8 +18,12 @@ public static partial class PluginMaintenance
     const string Catalog = "pironjulien/NexusSystem";
 
     /// <param name="testCatalog">Tests only (--test-catalog): the local catalogue Codex may read in place.</param>
-    public static void Refresh(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, UserFolders folders, string? testCatalog = null)
+    /// <param name="run">What this run already refreshed: each AI app's catalogue once, not once per product.</param>
+    public static void Refresh(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, UserFolders folders, string? testCatalog = null,
+        CatalogueRefresh? run = null, StepClock? clock = null)
     {
+        run ??= new CatalogueRefresh();
+        clock ??= new StepClock();
         var plugin = Declarations.PluginName(product.Product);
         var id = plugin + "@" + Declarations.Marketplace;
         foreach (var route in routes.Where(r => r.Route == "catalogue"))
@@ -29,8 +33,10 @@ public static partial class PluginMaintenance
                 var cli = CodexCli(folders) ?? throw new InvalidOperationException("The signed Codex CLI is unavailable; no configuration was replaced.");
                 // Every Codex command that fails says why in errors.log (each attempt) and in the product's message.
                 var log = new ErrorLog(MaintenanceUpdates.ErrorLogPath(folders));
-                var codex = new CodexCommands(cli, text => log.Info($"{product.Key}: {text}"));
-                var (source, origin, failure) = CodexMarketplace(codex, folders, testCatalog);
+                var codex = new CodexCommands(cli, text => log.Info($"{product.Key}: {text}"), arguments =>
+                    clock.Measure(CodexCommands.Name(arguments), () => MaintenanceServices.Run(cli, arguments)));
+                var (source, origin, failure) = run.Codex ?? CodexMarketplace(codex, folders, testCatalog, clock);
+                if (source != CodexCatalogue.Failed) run.Codex = (source, origin, failure);
                 if (source == CodexCatalogue.Other)
                 {
                     // The user's own catalogue (a local folder, another repository): kept and reported, never failed.
@@ -39,7 +45,7 @@ public static partial class PluginMaintenance
                     continue;
                 }
                 if (source == CodexCatalogue.Failed) throw new InvalidOperationException($"Codex catalogue refresh failed ({failure}).");
-                if (CodexPlugin(codex, plugin, folders) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
+                if (CodexPlugin(codex, plugin, folders, clock) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
                 var list = codex.Run(["plugin", "list", "--json"]);
                 if (list.Code != 0) throw new InvalidOperationException($"Codex could not report its installed plugin ({CodexCommands.Describe(["plugin", "list", "--json"], list)}).");
                 using var listed = JsonDocument.Parse(list.Output);
@@ -51,10 +57,14 @@ public static partial class PluginMaintenance
             else if (route.Key == "claude-code")
             {
                 var cli = AiApps.FindClaudeCli(folders) ?? throw new InvalidOperationException("The trusted Claude Code CLI is unavailable; plugin activation remains pending.");
-                var catalogue = MaintenanceServices.Run(cli, ["plugin", "marketplace", "update", Declarations.Marketplace]);
-                if (catalogue.Code != 0)
-                    throw new InvalidOperationException($"Claude catalogue refresh failed ({MaintenanceServices.Explain(catalogue)}).");
-                var update = MaintenanceServices.Run(cli, ["plugin", "update", id, "--scope", "user", "--json"]);
+                if (!run.Claude)
+                {
+                    var catalogue = clock.Measure("claude plugin marketplace update", () => MaintenanceServices.Run(cli, ["plugin", "marketplace", "update", Declarations.Marketplace]));
+                    if (catalogue.Code != 0)
+                        throw new InvalidOperationException($"Claude catalogue refresh failed ({MaintenanceServices.Explain(catalogue)}).");
+                    run.Claude = true;
+                }
+                var update = clock.Measure("claude plugin update", () => MaintenanceServices.Run(cli, ["plugin", "update", id, "--scope", "user", "--json"]));
                 if (update.Code != 0)
                     throw new InvalidOperationException($"Claude plugin update failed ({MaintenanceServices.Explain(update)}).");
                 var entry = Maintainer.ClaudePluginEntry(folders, id);
@@ -72,6 +82,37 @@ public static partial class PluginMaintenance
                 route.Reason = "Plugin updated on disk; /reload-plugins or a new session activates it.";
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the plugin files of every catalogue route are already the published version, as each AI app recorded and
+    /// cached them: nothing is run and nothing is written. The routes then carry that version.
+    /// </summary>
+    public static bool Current(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, UserFolders folders)
+    {
+        var plugin = Declarations.PluginName(product.Product);
+        var catalogue = routes.Where(r => r.Route == "catalogue").ToList();
+        foreach (var route in catalogue)
+        {
+            if (route.Key == "codex")
+            {
+                var cache = Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", Declarations.Marketplace, plugin, published);
+                if (!CodexPluginInstalled(plugin, cache, folders)) return false;
+            }
+            else if (route.Key == "claude-code")
+            {
+                var entry = Maintainer.ClaudePluginEntry(folders, plugin + "@" + Declarations.Marketplace);
+                if (entry?.Item("version")?.ToString() != published || entry.Value.Text("installPath") is not { Length: > 0 } path ||
+                    !File.Exists(Path.Combine(path, "skills", plugin, "SKILL.md"))) return false;
+            }
+            else return false;
+        }
+        foreach (var route in catalogue)
+        {
+            route.PluginVersion = published;
+            route.Reason = "Plugin files verified on disk; the public catalogue has not changed since their last refresh.";
+        }
+        return true;
     }
 
     [GeneratedRegex(@"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)?pironjulien/NexusSystem(?:\.git)?/?$", RegexOptions.IgnoreCase)]
@@ -109,7 +150,7 @@ public static partial class PluginMaintenance
     /// Codex's Nexus marketplace, added once from the official repository and upgraded. Another source is kept
     /// (Other); the test release's local catalogue is read in place by Codex, as get-nexus.ps1 leaves it.
     /// </summary>
-    static (CodexCatalogue Source, string? Origin, string? Failure) CodexMarketplace(CodexCommands codex, UserFolders folders, string? testCatalog)
+    static (CodexCatalogue Source, string? Origin, string? Failure) CodexMarketplace(CodexCommands codex, UserFolders folders, string? testCatalog, StepClock clock)
     {
         string[] list = ["plugin", "marketplace", "list", "--json"];
         var run = codex.Run(list);
@@ -126,12 +167,12 @@ public static partial class PluginMaintenance
             return (CodexCatalogue.Failed, origin, CodexCommands.Describe(upgrade, upgraded));
         // The upgrade refreshes every installed plugin of this catalog (Relay and Keypad carry hooks): approve this
         // catalog's new hook versions here too. Codex asks once otherwise.
-        TryApproveHooks(codex.Cli, null, folders);
+        TryApproveHooks(codex.Cli, null, folders, clock);
         return (source, origin, null);
     }
 
     /// <summary>The plugin added again through Codex and checked in its cache; null when done, else why not.</summary>
-    static string? CodexPlugin(CodexCommands codex, string name, UserFolders folders)
+    static string? CodexPlugin(CodexCommands codex, string name, UserFolders folders, StepClock clock)
     {
         var id = name + "@" + Declarations.Marketplace;
         string[] add = ["plugin", "add", id, "--json"];
@@ -142,7 +183,7 @@ public static partial class PluginMaintenance
             codex.Failed($"codex plugin add {id}: {problem}");
             return $"codex plugin add {id}: {problem}";
         }
-        TryApproveHooks(codex.Cli, id, folders);
+        TryApproveHooks(codex.Cli, id, folders, clock);
         return null;
     }
 
@@ -164,9 +205,9 @@ public static partial class PluginMaintenance
         return CodexPluginProblem(id[..id.IndexOf('@', StringComparison.Ordinal)], path, folders);
     }
 
-    static void TryApproveHooks(string cli, string? pluginId, UserFolders folders)
+    static void TryApproveHooks(string cli, string? pluginId, UserFolders folders, StepClock clock)
     {
-        try { ApproveHooks(cli, pluginId, folders); }
+        try { clock.Measure("codex hooks approval", () => ApproveHooks(cli, pluginId, folders)); }
         catch (Exception error) when (error is InvalidOperationException or IOException or JsonException or TimeoutException or System.ComponentModel.Win32Exception)
         {
             // Not approved in advance: Codex asks once.
@@ -332,6 +373,13 @@ public static partial class PluginMaintenance
     }
 }
 
+/// <summary>The catalogues one maintenance run already refreshed: they serve every product, so once is enough.</summary>
+public sealed class CatalogueRefresh
+{
+    public bool Claude { get; set; }
+    public (PluginMaintenance.CodexCatalogue Source, string? Origin, string? Failure)? Codex { get; set; }
+}
+
 /// <summary>
 /// Codex's own command line, run hidden. A command that fails is reported (exit code and Codex's own error line) to
 /// <paramref name="failed"/>, each attempt. Codex sets a plugin's cache entry aside (a folder rename) before writing its
@@ -362,6 +410,10 @@ public sealed partial class CodexCommands(string cli, Action<string>? failed = n
             wait(BusyWaits[attempt]);
         }
     }
+
+    /// <summary>A command as the history names it: its words, without its options nor the plugin or catalogue it acts on.</summary>
+    public static string Name(IReadOnlyList<string> arguments) =>
+        "codex " + string.Join(' ', arguments.Where(a => a[0] != '-' && !a.Contains('@') && !a.Contains('/') && a != Declarations.Marketplace));
 
     public void Failed(string text) => failed?.Invoke(text);
 

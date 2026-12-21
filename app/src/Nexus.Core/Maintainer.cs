@@ -66,7 +66,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var work = Path.Combine(root, $"run-{Environment.ProcessId}");
         var state = new MaintenanceReceipt { ManagerVersion = services.ManagerVersion, Mode = mode };
+        services.Clock.Reset();
         string? bootstrap = null, resumed = null, statusError = null;
+        PublishedFile? successor = null;
+        var own = "";
+        var refusedNow = false;
         JsonElement? previous = null;
         int? result = null;
         var preserve = false;
@@ -82,6 +86,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     return 0;
                 }
                 previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders));
+                state.Refused = RefusedBefore(previous);  // kept through runs that never reach the engine check (offline)
                 // Only a run that started after the last receipt was written can have ended without one.
                 if (vanished is not null && !(When(lockStart) is { } begun && (When(previous?.Text("checked_at")) is not { } written || begun > written)))
                     vanished = null;
@@ -136,7 +141,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 }
                 else
                 {
-                    var published = await services.PublishedEngineAsync(cancel).ConfigureAwait(false);
+                    var published = await services.Clock.MeasureAsync("engine release", () => services.PublishedEngineAsync(cancel)).ConfigureAwait(false);
                     (tag, version) = (published.Tag, published.Version);
                     state.Latest = version;
                     state.Catalogue = tag;
@@ -147,15 +152,38 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         result = 2;
                         return 2;
                     }
-                    if (!published.Sha256.Equals(services.ManagerSha256(), StringComparison.OrdinalIgnoreCase))
+                    own = services.ManagerSha256();
+                    // One that did not run here waits a day: this engine keeps maintaining the products meanwhile.
+                    refusedNow = !force && state.Refused is { } refused && refused.Sha256 == published.Sha256 &&
+                        DateTimeOffset.UtcNow - refused.At is var since && since >= TimeSpan.Zero && since < EngineRetryInterval;
+                    if (!refusedNow) state.Refused = null;
+                    if (!refusedNow && !published.Sha256.Equals(own, StringComparison.OrdinalIgnoreCase))
                     {
                         // The published engine takes over after this run releases the lock.
-                        bootstrap = await services.InstallPublishedEngineAsync(published, work, cancel).ConfigureAwait(false);
-                        state.Handover = version;
-                        state.Message = $"The published engine {version} replaced this one and takes over this cycle.";
+                        try
+                        {
+                            bootstrap = await services.Clock.MeasureAsync("engine update", () => services.InstallPublishedEngineAsync(published, work, cancel)).ConfigureAwait(false);
+                            successor = published;
+                            state.Handover = version;
+                            state.Message = $"The published engine {version} replaced this one and takes over this cycle.";
+                        }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                        {
+                            // Its file could not be written or put in place (an antivirus takes it at once): the products
+                            // are maintained all the same. A failed download or provenance still fails the run.
+                            services.Errors.Error($"Engine {services.ManagerVersion}: the published engine {version} could not be installed; {await PutBackAsync(own, published.Sha256, cancel).ConfigureAwait(false)}", error);
+                            state.Refused = new RefusedEngine(version, published.Sha256, DateTimeOffset.UtcNow);
+                            refusedNow = true;
+                        }
                     }
                 }
                 if (bootstrap is null) await MaintainProductsAsync(state, previous, work, cancel).ConfigureAwait(false);
+                if (refusedNow && state.Refused is { } waiting)
+                {
+                    if (state.State == "success") state.State = "pending";
+                    state.Retryable = true;
+                    state.Message = $"The published engine {waiting.Version} could not be installed or did not run on this PC ({waiting.At:O}); engine {services.ManagerVersion} stays and tries it again a day later. {state.Message}";
+                }
                 if (services.TestRelease is { } checkedRelease)
                     state.Message = $"Test release {state.Catalogue}: catalogue {checkedRelease.Catalog}, engine verified against {checkedRelease.Engines}. {state.Message}";
             }
@@ -180,6 +208,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 state.CheckedAt = DateTimeOffset.UtcNow;
                 if (state.State == "failed") state.NextCheckAt = state.CheckedAt.AddMinutes(15);
                 state.DurationMs = clock.ElapsedMilliseconds;
+                state.Steps = services.Clock.AtLeast(1000);
                 try { services.WriteStatus(state); }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
@@ -201,10 +230,82 @@ public sealed partial class Maintainer(MaintenanceServices services)
             catch (IOException) { /* the next run reads a name it then dates against the receipt */ }
             await gate.DisposeAsync().ConfigureAwait(false);
         }
-        if (bootstrap is not null) return await services.RunEngineAsync(bootstrap, cancel).ConfigureAwait(false);
+        if (bootstrap is not null) return await HandOverAsync(bootstrap, successor!, own, mode, lockPath, cancel).ConfigureAwait(false);
         if (statusError is not null) return 1;
         return result ?? state.State switch { "failed" => 1, "pending" => 2, _ => 0 };
     }
+
+    /// <summary>
+    /// The published engine runs this cycle. One that Windows does not start (an antivirus blocked or removed it, as
+    /// NexusRelay 1.18.1 on 2026-11-30) or that ends without one of the engine's exit codes (a crash) is replaced by
+    /// this one again: otherwise the task would keep starting a dead file, and no later release could repair it.
+    /// </summary>
+    async Task<int> HandOverAsync(string engine, PublishedFile successor, string own, string mode, string lockPath, CancellationToken cancel)
+    {
+        string reason;
+        try
+        {
+            var code = await services.RunEngineAsync(engine, cancel).ConfigureAwait(false);
+            // Its own verdicts, or ended by Windows or the user (sign-out, shutdown, Ctrl+C): not a crash.
+            if (code is 0 or 1 or 2 or 0x40010004 or unchecked((int)0xC000013A)) return code;
+            reason = $"it ended with exit code {code} (0x{code:X8})";
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or TimeoutException)
+        {
+            reason = MaintenanceServices.Describe(error);
+        }
+        // The lock first: a run that holds it is a live engine, installed meanwhile, and nothing is dead then.
+        FileStream gate;
+        try { gate = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            services.Errors.Info($"Engine {services.ManagerVersion}: the published engine {successor.Version} did not run: {reason}; {LockHolder(lockPath)} is at work, nothing was replaced.");
+            return 1;
+        }
+        await using (gate.ConfigureAwait(false))
+        {
+            var state = new MaintenanceReceipt
+            {
+                ManagerVersion = services.ManagerVersion, Mode = mode, State = "failed", Retryable = true, DurationMs = 0,
+                Latest = successor.Version, Catalogue = successor.Tag, NextCheckAt = DateTimeOffset.UtcNow.AddMinutes(15),
+                Refused = new RefusedEngine(successor.Version, successor.Sha256, DateTimeOffset.UtcNow),
+                Message = $"The published engine {successor.Version} did not run: {reason}; {await PutBackAsync(own, successor.Sha256, cancel).ConfigureAwait(false)}.",
+            };
+            services.Errors.Info($"Engine {services.ManagerVersion}: {state.Message}");
+            try
+            {
+                services.WriteStatus(state);
+                gate.SetLength(0);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* said in the history and errors.log */ }
+            services.AppendHistory(state.ToHistoryLine(null));
+        }
+        return 1;
+    }
+
+    /// <summary>
+    /// This engine back at the path the task starts, and what came of it. This process is the last one able to do it, so
+    /// it insists for a minute while an antivirus still holds the blocked file.
+    /// </summary>
+    async Task<string> PutBackAsync(string own, string failed, CancellationToken cancel)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return services.RestoreEngine(own, failed) ? $"engine {services.ManagerVersion} was put back" : $"engine {services.ManagerVersion} could not be put back: no copy of it is left";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                if (attempt == 12) return $"engine {services.ManagerVersion} could not be put back ({MaintenanceServices.Describe(error)})";
+                await Task.Delay(services.RestorePause, cancel).ConfigureAwait(false);
+            }
+        }
+    }
+
+    static RefusedEngine? RefusedBefore(JsonElement? previous) =>
+        previous?.Item("refusedEngine") is { ValueKind: JsonValueKind.Object } refused && refused.Text("version") is { } version &&
+        refused.Text("sha256") is { } sha256 && When(refused.Text("at")) is { } at ? new RefusedEngine(version, sha256, at) : null;
 
     /// <summary>The run holding maintenance.lock, as it wrote itself there: engine, process, mode and start.</summary>
     public static string LockHolder(string lockPath)
@@ -235,6 +336,27 @@ public sealed partial class Maintainer(MaintenanceServices services)
     /// <summary>A NexusBrowser activation the installer deferred is retried at most this often while what blocks it stays the same.</summary>
     internal static readonly TimeSpan ActivationRetryInterval = TimeSpan.FromHours(3);
 
+    /// <summary>A published engine that did not run here is tried again after this long (an antivirus verdict gets corrected).</summary>
+    internal static readonly TimeSpan EngineRetryInterval = TimeSpan.FromDays(1);
+
+    /// <summary>The catalogue plugins are refreshed through the AI apps at least this often, even with nothing new.</summary>
+    internal static readonly TimeSpan PluginRefreshInterval = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Whether an hourly run may leave the AI apps' command lines alone: the public catalogue is the one of the last
+    /// refresh, less than a day ago, that refresh kept no foreign catalogue, and the plugin files on disk are the
+    /// published version. Until 1.12.19 every hourly run ran them all with nothing new: some 20 seconds, Codex's
+    /// configuration rewritten, and every four hours or so Codex's whole remote catalogue (240 MB on 2026-12-21)
+    /// downloaded again, two minutes more. A forced or current run always refreshes.
+    /// </summary>
+    bool PluginsUnchanged(MaintenanceReceipt state, MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> active, JsonElement? old, string? stamp, string published)
+    {
+        if (state.Mode != "hourly" || services.TestRelease is not null || stamp is null || old is not { } row || row.Text("pluginsCatalogue") != stamp) return false;
+        if (When(row.Text("pluginsRefreshedAt")) is not { } at || DateTimeOffset.UtcNow - at is var since && (since < TimeSpan.Zero || since >= PluginRefreshInterval)) return false;
+        if (row.Item("profiles") is { ValueKind: JsonValueKind.Array } routes && routes.EnumerateArray().Any(r => r.Text("route") == "catalogue" && r.Text("state") == "kept")) return false;
+        return services.PluginsCurrent(product, active, published);
+    }
+
     /// <summary>What a deferred NexusBrowser activation waits on, as observed: unattested parts and the running versions.</summary>
     internal static string Blocker(LoadedEngines loaded) =>
         (loaded.Unknown ? "unattested;" : "") + string.Join(',', loaded.Versions.Order(StringComparer.Ordinal));
@@ -249,6 +371,10 @@ public sealed partial class Maintainer(MaintenanceServices services)
     {
         var skip = LocalSettings.Read(Folders).Skip;
         var found = services.FindAiApps();
+        // Read before any refresh: a catalogue that changes meanwhile differs from this stamp at the next run.
+        var stamp = await services.Clock.MeasureAsync("catalogue check", () => services.CatalogueStampAsync(cancel)).ConfigureAwait(false);
+        JsonElement? Before(string key) => previous?.Item("products") is { ValueKind: JsonValueKind.Array } rows &&
+            rows.EnumerateArray().FirstOrDefault(r => r.Text("key") == key) is { ValueKind: JsonValueKind.Object } row ? row : null;
         // The installers' selection, as the PowerShell coordinator left it in its environment from one product to the next.
         var targets = Environment.GetEnvironmentVariable("NEXUS_PACK_TARGETS");
         foreach (var product in MaintenanceProduct.All.Where(p => !skip.Contains(p.Key)))
@@ -277,7 +403,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 var simple = new MaintenanceRow { Key = product.Key, InstalledVersion = installedOnly };
                 try
                 {
-                    var tag = await services.LatestTagAsync(product.Repository, cancel).ConfigureAwait(false);
+                    var tag = await services.Clock.MeasureAsync("release checks", () => services.LatestTagAsync(product.Repository, cancel)).ConfigureAwait(false);
                     if (!ReleaseRules.StableTag().IsMatch(tag)) throw new InvalidDataException("Invalid published version.");
                     var published = ReleaseRules.TagVersion(tag);
                     simple.PublishedVersion = published;
@@ -315,7 +441,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 }
                 else
                 {
-                    var tag = await services.LatestTagAsync(product.Repository, cancel).ConfigureAwait(false);
+                    var tag = await services.Clock.MeasureAsync("release checks", () => services.LatestTagAsync(product.Repository, cancel)).ConfigureAwait(false);
                     if (!ReleaseRules.StableTag().IsMatch(tag)) throw new InvalidDataException("Invalid published version.");
                     var published = ReleaseRules.TagVersion(tag);
                     row.PublishedVersion = published;
@@ -334,8 +460,8 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     {
                         targets = string.Join(',', active.Select(p => p.Key));
                         var retry = false;
-                        if (product.Key == "browser" && previous?.Item("products") is { ValueKind: JsonValueKind.Array } rows &&
-                            rows.EnumerateArray().FirstOrDefault(r => r.Text("key") == product.Key) is { ValueKind: JsonValueKind.Object } old &&
+                        var before = Before(product.Key);
+                        if (product.Key == "browser" && before is { } old &&
                             old.Item("retryable")?.ValueKind == JsonValueKind.True)
                         {
                             // A deferred Browser switch is retried when what blocked it changed (a bridge or daemon
@@ -365,7 +491,14 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             CheckOfficialEnvironment(product.Key);
                             installed = await RunInstallerAsync(state, product, row, release.Path, arguments, published, targets, cancel).ConfigureAwait(false);
                         }
-                        await services.MaintainPluginsAsync(product, active, cancel).ConfigureAwait(false);
+                        if (PluginsUnchanged(state, product, active, before, stamp, published))
+                            row.PluginsRefreshedAt = When(before!.Value.Text("pluginsRefreshedAt"));
+                        else
+                        {
+                            await services.MaintainPluginsAsync(product, active, cancel).ConfigureAwait(false);
+                            row.PluginsRefreshedAt = DateTimeOffset.UtcNow;
+                        }
+                        row.PluginsCatalogue = stamp;
                         // A catalogue from another source (a local folder, another repository) is the user's: kept,
                         // reported, neither refreshed nor attested.
                         var keptCatalogues = active.Where(p => p.State == "kept").ToList();
@@ -386,7 +519,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             if (source != "release")
                                 route.Reason = "The existing product-owned Antigravity plugin is preserved; this host has no Nexus public catalogue route.";
                         }
-                        var loaded = services.LoadedVersions(product);
+                        var loaded = services.Clock.Measure($"observe {product.Key}", () => services.LoadedVersions(product));
                         row.LoadedVersions = [.. loaded.Versions];
                         row.Blocker = Blocker(loaded);
                         foreach (var route in active)
@@ -517,7 +650,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
     {
         var log = services.InstallerLogPath(product.Key);
         int code;
-        try { code = await services.RunInstallerAsync($"{product.Name} maintenance", file, arguments, log, targets, cancel).ConfigureAwait(false); }
+        try { code = await services.Clock.MeasureAsync($"install {product.Key}", () => services.RunInstallerAsync($"{product.Name} maintenance", file, arguments, log, targets, cancel)).ConfigureAwait(false); }
         catch
         {
             Failed(null);  // stopped or not started: its partial output is indexed too

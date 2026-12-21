@@ -36,7 +36,9 @@ policy override, no window). It runs at sign-in and every hour in the background
 installers as the pack, downloaded as files and checked against the exact release's SHA-256 manifest and their build
 provenance: the engine verifies the release's own Sigstore bundle itself, with no outside tool, and installs nothing
 whose provenance is refused or cannot be checked. The engine replaces itself with the one of the newest published
-NexusSystem catalog release using the same checks; it never moves to an older one. Installations made by an earlier
+NexusSystem catalog release using the same checks; it never moves to an older one. A new engine that Windows does not start,
+or that crashes, is replaced by the previous one, which keeps maintaining the products and tries that same file again
+a day later (`refusedEngine` in the receipt). Installations made by an earlier
 release keep their PowerShell worker until its next update hands over to the engine.
 
 For an existing Store hub upgraded to the new app, the first launch establishes this same task when NexusWindows
@@ -47,6 +49,10 @@ Maintenance updates existing supported installations and their selected integrat
 custom server, skipped product or AI app is not an invitation to install or reconfigure it. Unsupported product
 installers are reported explicitly rather than run with guessed arguments. User choices in
 `~\.nexus\nexussystem.json` still apply.
+
+An hourly run with nothing new only checks: the published versions, the public catalogues (compared with those of the
+last refresh) and the plugin files on disk. The AI apps' own plugin commands run when one of them changed, when a file
+is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run.
 
 To request maintenance immediately, an agent runs the task's engine past its hourly pause, then waits for its exit
 code: `$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0]; (Start-Process $a.Execute -ArgumentList
@@ -84,7 +90,7 @@ their output.
 | File | Content |
 |---|---|
 | `~\.nexus\status\nexussystem-update.json` | The last run's receipt, replaced at each run: state, products, `managerVersion` (the engine that ran), `durationMs`. |
-| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), and every installer run (`exit`, `ok`, `log`). Past 1 MB it becomes `history.1.jsonl`. A run not yet due (its `nextCheckAt` more than five minutes ahead) writes a `skipped` line "Not due"; a start refused because another run holds `maintenance.lock` writes a `skipped` line naming that run; an unexpected error writes a `failed` line. A finished run leaves `maintenance.lock` empty: a run still named there ended without recording its outcome (killed, or the PC shut down), and the next run says so in its message. |
+| `~\.nexus\nexussystem\maintenance\history.jsonl` | One compact JSON line per finished run: `ts`, `engine`, `ms`, `state`, `catalogue`, `message`, the products whose state or installed version changed or that failed (`was`, `installed`, `published`, `log`), every installer run (`exit`, `ok`, `log`), and `steps`, the milliseconds of each step of a second or more. Past 1 MB it becomes `history.1.jsonl`. A run not yet due (its `nextCheckAt` more than five minutes ahead) writes a `skipped` line "Not due"; a start refused because another run holds `maintenance.lock` writes a `skipped` line naming that run; an unexpected error writes a `failed` line. A finished run leaves `maintenance.lock` empty: a run still named there ended without recording its outcome (killed, or the PC shut down), and the next run says so in its message. |
 | `~\.nexus\nexussystem\maintenance\logs\` | Each product installer's output, named in the history; successful ones end in `.ok.log`. 20 are kept, failed or interrupted ones before successful ones. |
 | `~\.nexus\nexussystem\maintenance\errors.log` | What a run could not record elsewhere: a receipt it could not write (exit code 1), a history line it could not append. |
 | `%LOCALAPPDATA%\Packages\julienpiron.fr.NexusSystem_yq2nr3sn86fpg\LocalCache\Local\NexusSystem\app.log` | The Store app's own error log (Windows redirects the app's `%LOCALAPPDATA%\NexusSystem\app.log` there; a development build run outside the package writes the latter). |

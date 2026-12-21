@@ -8,6 +8,22 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.20] - 2026-12-21
+
+### Changed
+- An hourly run with nothing new no longer runs the AI apps' plugin commands (some 20 seconds, twice per app, Codex's
+  configuration rewritten): it compares the public catalogues with those of the last refresh and checks the plugin
+  files on disk. They are still refreshed when a catalogue or a version changes, when a file is missing, once a day,
+  and by a forced run; each AI app's catalogue is then fetched once per run instead of once per product.
+- `history.jsonl` says what took the time: `steps`, the milliseconds of each step of a second or more.
+
+### Fixed
+- One hourly run in three or four took two to three minutes: Codex keeps its remote plugin catalogue for three hours,
+  and the plugin commands made it download it again (240 MB on 2026-12-21), for nothing.
+- A published maintenance engine that cannot take its place, that Windows does not start (blocked or removed by an
+  antivirus) or that crashes no longer leaves the task without a working engine: the previous one is put back, keeps
+  the products up to date, says why (`refusedEngine` in the receipt), and tries that same file again a day later.
+
 ## [1.12.19] - 2026-12-18
 
 ### Fixed
@@ -1786,7 +1802,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.19...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.20...HEAD
+[1.12.20]: https://github.com/pironjulien/NexusSystem/compare/v1.12.19...v1.12.20
 [1.12.19]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...v1.12.19
 [app 1.0.32.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.19
 [app 1.0.31.0]: https://github.com/pironjulien/NexusSystem/tree/v1.12.18
