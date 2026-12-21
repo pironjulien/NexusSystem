@@ -281,7 +281,8 @@ public class CatalogTests
         var events = Json(Folder(ClaudeCatalog, "nexus-relay"), "hooks/hooks.json")["hooks"]!.AsObject();
         var expected = new Dictionary<string, (string? Matcher, string Arguments)>
         {
-            ["PreToolUse"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude"),
+            // NexusRelay 1.21.0: the same hook also notes which conversation calls a reservation tool.
+            ["PreToolUse"] = ("^(Edit|Write|MultiEdit|NotebookEdit|mcp__(plugin_nexus-relay_)?nexus-relay__(reserve|release|file_reservation_paths|release_file_reservations))$", "--edit-guard claude"),
             ["PostToolUse"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["PostToolUseFailure"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["Stop"] = (null, "--edit-guard claude --finish-session"),
