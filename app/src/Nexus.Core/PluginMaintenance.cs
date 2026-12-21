@@ -45,13 +45,10 @@ public static partial class PluginMaintenance
                     continue;
                 }
                 if (source == CodexCatalogue.Failed) throw new InvalidOperationException($"Codex catalogue refresh failed ({failure}).");
-                if (CodexPlugin(codex, plugin, folders, clock) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
-                var list = codex.Run(["plugin", "list", "--json"]);
-                if (list.Code != 0) throw new InvalidOperationException($"Codex could not report its installed plugin ({CodexCommands.Describe(["plugin", "list", "--json"], list)}).");
-                using var listed = JsonDocument.Parse(list.Output);
-                var entry = listed.RootElement.Item("installed") is { ValueKind: JsonValueKind.Array } installed
-                    ? installed.EnumerateArray().FirstOrDefault(e => e.Text("pluginId") == id || e.Text("id") == id) : default;
-                route.PluginVersion = entry.ValueKind == JsonValueKind.Object ? entry.Item("version")?.ToString() : null;
+                if (CodexPlugin(codex, plugin, folders, clock, out var version) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
+                // Read from the files just checked, never from `codex plugin list`: that command first downloads Codex's
+                // whole remote catalogue when its three-hour copy is stale (129 s of a run on 2026-12-22).
+                route.PluginVersion = version;
                 route.Reason = "Plugin files verified; active conversations may still require reloading.";
             }
             else if (route.Key == "claude-code")
@@ -172,8 +169,9 @@ public static partial class PluginMaintenance
     }
 
     /// <summary>The plugin added again through Codex and checked in its cache; null when done, else why not.</summary>
-    static string? CodexPlugin(CodexCommands codex, string name, UserFolders folders, StepClock clock)
+    static string? CodexPlugin(CodexCommands codex, string name, UserFolders folders, StepClock clock, out string? version)
     {
+        version = null;
         var id = name + "@" + Declarations.Marketplace;
         string[] add = ["plugin", "add", id, "--json"];
         var run = codex.Run(add);
@@ -183,8 +181,17 @@ public static partial class PluginMaintenance
             codex.Failed($"codex plugin add {id}: {problem}");
             return $"codex plugin add {id}: {problem}";
         }
+        version = CodexPluginVersion(run.Output);
         TryApproveHooks(codex.Cli, id, folders, clock);
         return null;
+    }
+
+    /// <summary>The version in the manifest of the folder `codex plugin add --json` names, once CodexPluginAdded found nothing wrong.</summary>
+    public static string? CodexPluginVersion(string output)
+    {
+        using var added = JsonDocument.Parse(output);
+        return added.RootElement.Text("installedPath") is { Length: > 0 } path
+            ? JsonFiles.Read(Path.Combine(path, ".codex-plugin", "plugin.json"))?.Text("version") : null;
     }
 
     /// <summary>What is wrong with `codex plugin add --json`'s answer and the files it names; null when all is right.</summary>

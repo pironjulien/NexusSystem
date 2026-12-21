@@ -1372,6 +1372,11 @@ public class MaintainerTests
         File.WriteAllText(Path.Combine(cache, ".codex-mcp.json"), "{}");
         Assert.Null(PluginMaintenance.CodexPluginAdded("nexus-windows@nexus-plugins", Answer(cache), folders));
         Assert.True(PluginMaintenance.CodexPluginInstalled("nexus-windows", folders));
+
+        // Its version comes from those same files: a manifest without one is unknown, never taken as current.
+        Assert.Null(PluginMaintenance.CodexPluginVersion(Answer(cache)));
+        File.WriteAllText(Path.Combine(cache, ".codex-plugin", "plugin.json"), """{"name":"nexus-windows","version":"3.20.9","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
+        Assert.Equal("3.20.9", PluginMaintenance.CodexPluginVersion(Answer(cache)));
     }
 
     [Fact]

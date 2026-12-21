@@ -65,6 +65,18 @@ public class RepositoryTests
         Assert.Empty(offenders);
     }
 
+    /// <summary>
+    /// `codex plugin list` downloads Codex's whole remote catalogue (240 MB) when its three-hour copy is stale: two
+    /// minutes of a maintenance run on 2026-12-22, for a version the plugin's own files give.
+    /// </summary>
+    [Fact]
+    public void MaintenanceNeverAsksCodexForItsPluginList()
+    {
+        var maintenance = Repository.Text("app/src/Nexus.Core/PluginMaintenance.cs");
+        Assert.Contains("[\"plugin\", \"add\", id, \"--json\"]", maintenance);  // the commands are still written this way
+        Assert.DoesNotContain("[\"plugin\", \"list\"", maintenance);
+    }
+
     [Fact]
     public void FrontMatterRejectsMalformedYaml()
     {

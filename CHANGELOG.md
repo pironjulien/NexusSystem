@@ -8,6 +8,14 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.23] - 2026-12-22
+
+### Fixed
+- The maintenance no longer runs `codex plugin list`, which first downloads Codex's whole remote catalogue (240 MB) when
+  its three-hour copy is stale: 129 seconds of a 188-second run on 2026-12-22, found by the step timings of 1.12.20. The
+  plugin's version is read from the files Codex just installed.
+- This catalog pins nexus-free 1.7.2.
+
 ## [app 1.0.35.0] - 2026-12-22
 
 ### Added
@@ -1855,7 +1863,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...HEAD
+[1.12.23]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...v1.12.23
 [app 1.0.35.0]: https://github.com/pironjulien/NexusSystem/commit/2c6248c582c0695aeee0f8996ef92497ae2de12b
 [app 1.0.34.0]: https://github.com/pironjulien/NexusSystem/commit/a6693d74b766995368ee040e0753521252e3219f
 [1.12.22]: https://github.com/pironjulien/NexusSystem/compare/v1.12.21...v1.12.22
