@@ -37,7 +37,7 @@ public class CatalogTests
         ["nexus-android"] = """{"nexus-android":{"url":"http://127.0.0.1:16180/mcp","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60}}""",
         ["nexus-browser"] = """{"nexus-browser":{"url":"http://127.0.0.1:16182/mcp?agent=codex","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60}}""",
         ["nexus-windows"] = """{"nexus-windows":{"command":"cmd.exe","args":["/d","/c","cd","/d","%USERPROFILE%\\.nexus\\nexus-windows","&&",".\\NexusWindows.exe","--mcp","--agent","codex"],"startup_timeout_sec":120}}""",
-        ["nexus-free"] = """{"nexus-free":{"command":"cmd.exe","args":["/d","/c","cd","/d","%USERPROFILE%\\.nexus\\nexus-free","&&",".\\NexusFree.exe","--mcp"],"startup_timeout_sec":120}}""",
+        ["nexus-free"] = """{"nexus-free":{"command":"cmd.exe","args":["/d","/c","cd","/d","%USERPROFILE%\\.nexus\\nexus-free","&&",".\\NexusFree.exe","--mcp"],"startup_timeout_sec":120,"tool_timeout_sec":3600}}""",
         // nexus-keypad: hooks only, no MCP server.
     };
 
