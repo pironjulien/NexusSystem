@@ -34,7 +34,7 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   lists the approval under "Left to you". An absent Logi Options+ is not reported, a closed one only when its log shows
   it kept the installed version off.
 - This catalog pins nexus-relay 1.21.0, nexus-android 1.0.16, nexus-browser 2.44.0, nexus-keypad 1.12.2 and
-  nexus-free 1.7.0.
+  nexus-free 1.7.1.
 
 ## [app 1.0.33.0] - 2026-12-22
 
