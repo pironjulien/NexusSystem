@@ -763,6 +763,41 @@ public class MaintainerTests
         Assert.Equal(0, services.Installs);
     }
 
+    /// <summary>A product whose installer runs alone (NexusRelay): its engine was current, its plugin was never looked at.</summary>
+    [Theory]
+    [InlineData(true, "1.21.0", null, 0, "success")]      // the plugin files are current: no command line runs
+    [InlineData(false, "1.21.0", null, 1, "success")]     // late: refreshed through the AI app
+    [InlineData(false, "1.20.2", null, 1, "pending")]     // the catalogue does not pin the release yet
+    [InlineData(false, null, null, 1, "pending")]
+    [InlineData(false, "1.20.2", "another catalogue", 1, "success")]   // the user's own catalogue is preserved
+    public async Task AnInstallerOnlyProductBringsItsLatePluginAlong(bool onDisk, string? plugin, string? kept, int refreshes, string state)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Found = ["codex"], PluginsOnDisk = onDisk, PluginVersion = plugin, KeptCatalogue = kept };
+        services.Installed.Clear();
+        services.Installed["relay"] = "1.21.0";
+        services.Tags["NexusRelay"] = "v1.21.0";
+        Assert.Equal(state == "pending" ? 2 : 0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var row = Row(profile);
+        Assert.Equal("relay", row.GetProperty("key").GetString());
+        Assert.Equal(state, row.GetProperty("state").GetString());
+        Assert.Equal("1.21.0", row.GetProperty("installedVersion").GetString());
+        Assert.Equal((0, refreshes), (services.Installs, services.PluginRefresh));
+        if (state == "pending") Assert.Contains("codex still has plugin", row.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ADisabledOrUndeclaredPluginOfAnInstallerOnlyProductIsLeftAlone()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=false");
+        var services = new FakeServices(profile.Folders) { PluginsOnDisk = false };
+        services.Installed.Clear();
+        services.Installed["relay"] = "1.21.0";
+        services.Tags["NexusRelay"] = "v1.21.0";
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(0, services.PluginRefresh);
+    }
+
     // 2026-11-30: the receipt's only message was "UnauthorizedAccess_IODenied_NoPathName". A file that cannot be
     // replaced is named, and a failure that is not the engine's own refusal carries its kind.
     [Fact]

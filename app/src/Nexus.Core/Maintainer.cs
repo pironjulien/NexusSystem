@@ -383,7 +383,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             {
                 // NexusKeypad, NexusAndroid, NexusRelay, NexusFree: when a newer release
                 // exists, its published installer, unattended (NEXUS_PACK), replaces the engine and refreshes the AI
-                // connections it owns.
+                // connections it owns. The catalogue plugins are the AI apps' own: refreshed below when they are late.
                 var installedOnly = services.InstalledVersion(product);
                 if (installedOnly is null)
                 {
@@ -416,6 +416,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     simple.State = "success";
                     simple.Message = "Published version installed.";
                     if (product.Key is not "keypad") services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
+                    // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
+                    // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
+                    var routes = found.Where(ai => ai is "claude-code" or "codex" && product.Targets.Contains(ai) && !skip.Contains(ai))
+                        .Select(ai => Profile(product, ai)).Where(r => r.Route == "catalogue").ToList();
+                    if (routes.Count > 0 && !services.PluginsCurrent(product, routes, published))
+                    {
+                        await services.MaintainPluginsAsync(product, routes, cancel).ConfigureAwait(false);
+                        var late = routes.Where(r => r.State != "kept" &&
+                            (!Version.TryParse(r.PluginVersion, out var plugin) || plugin < ReleaseRules.Number(published))).ToList();
+                        if (late.Count > 0)
+                        {
+                            (simple.State, simple.ActivationPending) = ("pending", true);
+                            simple.Message = $"Published version installed; {string.Join(", ", late.Select(r => $"{r.Key} still has plugin {r.PluginVersion ?? "none"}"))}: " +
+                                "the published catalogue has not supplied this product version yet; retried at the next run.";
+                        }
+                    }
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
