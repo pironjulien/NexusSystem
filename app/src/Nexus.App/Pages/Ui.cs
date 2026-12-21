@@ -145,6 +145,19 @@ static class Ui
         return line;
     }
 
+    /// <summary>A small icon, then a text that wraps in the remaining width.</summary>
+    public static Grid Line(string glyph, string brush, string text)
+    {
+        var line = new Grid { ColumnSpacing = 10 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0), Foreground = Theme(brush) });
+        var words = Body(text);
+        Grid.SetColumn(words, 1);
+        line.Children.Add(words);
+        return line;
+    }
+
     /// <summary>Logo, then title and text that wrap in the remaining width.</summary>
     public static Grid Header(UIElement logo, string title, string text)
     {

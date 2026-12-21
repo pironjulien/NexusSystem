@@ -51,7 +51,7 @@ public partial class App : Application
                 return;
             }
         }
-        var window = new MainWindow();
+        var window = new MainWindow(online: Option("--capture") is null);
         if (instanceGate is { } gate)
         {
             var dispatcher = window.DispatcherQueue;

@@ -33,15 +33,18 @@ public static class ProductCatalog
 
     public static string CachePath(UserFolders folders) => Path.Combine(folders.Nexus, "nexussystem", "products.json");
 
-    /// <summary>The last catalog read, or the built-in one.</summary>
-    public static ProductCatalogData Load(UserFolders folders)
+    /// <summary>The last catalog read, else the copy shipped with the app (<paramref name="shipped"/>), else the built-in one.</summary>
+    public static ProductCatalogData Load(UserFolders folders, string? shipped = null)
     {
-        try
+        foreach (var file in new[] { CachePath(folders), shipped }.OfType<string>())
         {
-            var file = CachePath(folders);
-            return File.Exists(file) ? Parse(File.ReadAllText(file)) ?? BuiltIn : BuiltIn;
+            try
+            {
+                if (File.Exists(file) && Parse(File.ReadAllText(file)) is { } catalog) return catalog;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* the next one */ }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return BuiltIn; }
+        return BuiltIn;
     }
 
     /// <summary>Reads the online catalog and keeps a copy; null when it cannot be read or is not valid.</summary>
@@ -127,7 +130,21 @@ public static class ProductCatalog
             AboutFr = about.ValueKind == JsonValueKind.Object ? Text(about, "fr") : null,
             AboutEn = about.ValueKind == JsonValueKind.Object ? Text(about, "en") : null,
             Repository = Text(entry, "repository") ?? basis.Repository,
+            Rights = Rights(entry),
         };
+    }
+
+    /// <summary>The product's rights, or null when the catalog gives none: a line without both languages is left out.</summary>
+    static ProductRights? Rights(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("rights", out var rights) || rights.ValueKind != JsonValueKind.Object) return null;
+        List<ProductRight> Lines(string kind) => rights.TryGetProperty(kind, out var lines) && lines.ValueKind == JsonValueKind.Array
+            ? lines.EnumerateArray().Where(line => line.ValueKind == JsonValueKind.Object)
+                .Select(line => (Fr: Text(line, "fr"), En: Text(line, "en"))).Where(line => line.Fr is not null && line.En is not null)
+                .Select(line => new ProductRight(line.Fr!, line.En!)).ToList()
+            : [];
+        var found = new ProductRights(Lines("can"), Lines("asks"), Lines("never"));
+        return found.Can.Count + found.Asks.Count + found.Never.Count > 0 ? found : null;
     }
 
     static string? Text(JsonElement element, string name) =>

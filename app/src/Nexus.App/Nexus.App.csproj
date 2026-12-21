@@ -42,6 +42,8 @@
     <ProjectReference Include="..\Nexus.Core\Nexus.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The catalog as of this build, for a first start without network: the online one replaces it. -->
+    <Content Include="..\..\..\products.json" Link="products.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\*.svg;Assets\*.ico;Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The package holds the published files, native code and WinUI's own libraries, without the .NET runtime beside them:

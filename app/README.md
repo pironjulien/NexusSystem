@@ -20,6 +20,9 @@ The app is compiled ahead of time (Native AOT, as the maintenance engine) and re
 in C#; a type passed to WinUI must stay compatible with trimming (a warning fails the build). `package.ps1 -Store`
 keeps its own and the newest other `store<version>` folder and sends the older ones to the Recycle Bin.
 
+The [`arm64`](../.github/workflows/arm64.yml) workflow runs the ARM64 half on a real ARM64 Windows 11: `Nexus.Core`'s
+tests, the native maintenance engine, and every page of the native app (its pictures are kept as an artifact).
+
 Store release notes: `package.ps1 -Store` writes `release-notes.en.txt` (the `[app <version>]` section of
 `../CHANGELOG.md`) and `release-notes.fr.txt` (the same section of `store/release-notes.fr.md`, its versioned
 translation) next to the package, as plain text, and stops before building when a section is missing or empty, has

@@ -10,6 +10,9 @@
 - The `.mcpb` bundles stay in the releases and the MCP registry: they are the public's install path, even where a
   workstation does not use them.
 - A new product must be listed in `products.json` AND in `get-nexus.ps1` (a CI test checks it).
+- `products.json` says what each product can do, asks for and refuses (`rights`), shown by the app to every user: when a
+  product's behaviour changes one of these lines (a guard, a new power, a start-up task), change the line at the same
+  release. Only what the released code does, the worrying parts included; "never" only for what the code refuses.
 - This catalogue is the only source of Nexus plugins for Claude and Codex: never register the former `nexus`
   marketplace again or enable a `…@nexus` plugin (two sources = duplicates).
 

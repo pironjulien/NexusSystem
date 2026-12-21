@@ -13,6 +13,20 @@ public enum Availability
     NotPublic,
 }
 
+/// <summary>One thing a product can or cannot do, in French and English, for its users.</summary>
+public sealed record ProductRight(string Fr, string En);
+
+/// <summary>
+/// What a product lets the user's AI apps do on this PC, said before it is installed: what it does by itself, what it
+/// does only after the user's yes, what it refuses. Written from each product's code (products.json, "rights").
+/// </summary>
+public sealed record ProductRights(IReadOnlyList<ProductRight> Can, IReadOnlyList<ProductRight> Asks, IReadOnlyList<ProductRight> Never)
+{
+    public bool Equals(ProductRights? other) => other is not null && Can.SequenceEqual(other.Can) && Asks.SequenceEqual(other.Asks) && Never.SequenceEqual(other.Never);
+
+    public override int GetHashCode() => HashCode.Combine(Can.Count, Asks.Count, Never.Count);
+}
+
 /// <summary>
 /// A Nexus product as the apps show it: name, color and icon of the julienpiron.fr site, its MCP server, the AI apps
 /// it serves (none for a device), and what it needs on the PC. Same facts as the pack's products (PackProduct.All).
@@ -45,7 +59,9 @@ public sealed record Product(
     string? Repository = null,
     // From the online catalog: the picture of its page (its video's poster on the site), and its video.
     string? Banner = null,
-    string? Video = null)
+    string? Video = null,
+    // From the online catalog: what it can do on this PC, asks for, and never does.
+    ProductRights? Rights = null)
 {
     // A product is its key: the online catalog's copy of a product (other text, group or picture) is the same product,
     // so the code's checks (product == Products.Windows...) hold for it.

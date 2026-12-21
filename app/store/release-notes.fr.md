@@ -6,6 +6,16 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.35.0] - 2026-12-22
+
+### Ajouté
+- La page de chaque produit dit ce qu'il peut faire sur ce PC, avant de l'installer : ce qu'il fait de lui-même, ce qui
+  demande votre accord, ce qu'il ne peut pas faire. Écrit d'après le code de chaque produit, points sensibles compris.
+
+### Modifié
+- L'activité de vos IA et les guides sont maintenant deux onglets d'une même carte : chacun se lit en entier.
+- Le premier démarrage sans réseau montre la liste complète des produits.
+
 ## [app 1.0.34.0] - 2026-12-22
 
 ### Modifié

@@ -16,7 +16,8 @@ public sealed partial class MainWindow : Window
 {
     public static MainWindow? Instance { get; private set; }
 
-    public MainWindow()
+    /// <param name="online">false for the pictures: this build's own catalog, not the one published right now.</param>
+    public MainWindow(bool online = true)
     {
         Instance = this;
         InitializeComponent();
@@ -29,7 +30,7 @@ public sealed partial class MainWindow : Window
 
         BuildMenu("home");
         // The online catalog may add, move or release a product: the menu and the page follow it at once.
-        _ = RefreshCatalogAsync();
+        if (online) _ = RefreshCatalogAsync();
         // An update is seen at a glance, as in the Store: a count on "Updates" and a dot on each product that has one.
         // The published versions are read at start and every 30 minutes; the badges follow the PC every few seconds.
         _ = RefreshLatestAsync();

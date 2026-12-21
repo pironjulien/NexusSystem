@@ -22,7 +22,8 @@ static class Catalog
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     /// <summary>The products shown: the last online catalog read on this PC, or the one built into the app.</summary>
-    public static ProductCatalogData Shown { get; private set; } = ProductCatalog.Load(UserFolders.FromEnvironment());
+    public static ProductCatalogData Shown { get; private set; } = ProductCatalog.Load(UserFolders.FromEnvironment(),
+        Path.Combine(AppContext.BaseDirectory, "products.json"));
 
     /// <summary>Reads the online catalog; true when what the app shows changed.</summary>
     public static async Task<bool> RefreshCatalogAsync(CancellationToken cancel = default)
@@ -36,7 +37,8 @@ static class Catalog
     // Records compare their lists by reference: two reads of the same catalog are equal when every shown fact is.
     static readonly IEqualityComparer<Product> ProductComparer = EqualityComparer<Product>.Create(
         (a, b) => a!.Key == b!.Key && a.Name == b.Name && a.Accent == b.Accent && a.Availability == b.Availability && a.Group == b.Group &&
-            a.Page == b.Page && a.StoreUrl == b.StoreUrl && a.Icon == b.Icon && a.Banner == b.Banner && a.Video == b.Video && a.AboutFr == b.AboutFr && a.AboutEn == b.AboutEn,
+            a.Page == b.Page && a.StoreUrl == b.StoreUrl && a.Icon == b.Icon && a.Banner == b.Banner && a.Video == b.Video && a.AboutFr == b.AboutFr && a.AboutEn == b.AboutEn &&
+            Equals(a.Rights, b.Rights),
         p => p.Key.GetHashCode());
 
     public static string Group(string key) => Shown.Groups.FirstOrDefault(g => g.Key == key) is { } group ? (Text.French ? group.Fr : group.En) : key;

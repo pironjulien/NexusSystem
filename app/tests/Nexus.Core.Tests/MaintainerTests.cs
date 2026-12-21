@@ -73,6 +73,16 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override Task<string> InstallPublishedEngineAsync(PublishedFile published, string work, CancellationToken cancel)
     {
         if (PlacementFailure is not null) throw PlacementFailure;
+        if (RealSuccessor is not null)
+        {
+            // The real replacement, start and return of the engine's file; only the download is a stand-in.
+            var file = Path.Combine(work, "engine.exe");
+            File.WriteAllBytes(file, RealSuccessor);
+            InstalledEngine = MaintenanceUpdates.ExecutablePath(Folders);
+            new MaintenanceSetup(Folders).InstallEngineFile(new EngineFile(file, Sha256(file)), InstalledEngine);
+            AfterPlacement?.Invoke(InstalledEngine);
+            return Task.FromResult(InstalledEngine);
+        }
         InstalledEngine = MaintenanceUpdates.ExecutablePath(Folders);
         return Task.FromResult(InstalledEngine);
     }
@@ -80,6 +90,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override Task<int> RunEngineAsync(string engine, CancellationToken cancel)
     {
         EngineRuns++;
+        if (RealSuccessor is not null) return base.RunEngineAsync(engine, cancel);
         return EngineFailure is null ? Task.FromResult(EngineCode) : throw EngineFailure;
     }
 
@@ -87,11 +98,19 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public int EngineCode = 2;
     public Exception? EngineFailure;
     public List<string> Restored = [];
+    /// <summary>When set, the published engine is this real file: Windows itself starts it, or refuses to.</summary>
+    public byte[]? RealSuccessor;
+    public Action<string>? AfterPlacement;
     public int RestoreBusy;
     public override TimeSpan RestorePause => TimeSpan.Zero;
     public override bool RestoreEngine(string sha256, string failedSha256)
     {
         Assert.Equal(EngineSha, failedSha256);
+        if (RealSuccessor is not null)
+        {
+            Restored.Add(sha256);
+            return base.RestoreEngine(sha256, failedSha256);
+        }
         if (RestoreBusy-- > 0) throw new IOException("fixture: an antivirus holds the file");
         Restored.Add(sha256);
         return true;
@@ -1079,6 +1098,43 @@ public class MaintainerTests
         Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
         Assert.Equal(2, services.EngineRuns);
         Assert.Single(services.Restored);
+    }
+
+    // The same with Windows itself, not stand-ins: a file it cannot start, one whose execution is denied (what an
+    // antivirus or an application control rule does), and one removed right after it took its place (a quarantine).
+    [Theory]
+    [InlineData("unstartable")]
+    [InlineData("denied")]
+    [InlineData("quarantined")]
+    public async Task WindowsRefusingThePublishedEngineBringsThePreviousFileBack(string how)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var engine = MaintenanceUpdates.ExecutablePath(profile.Folders);
+        var working = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "where.exe"));
+        Directory.CreateDirectory(Path.GetDirectoryName(engine)!);
+        File.WriteAllBytes(engine, working);
+        var successor = how == "unstartable" ? "not a program"u8.ToArray() : File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "whoami.exe"));
+        var services = new FakeServices(profile.Folders)
+        {
+            Loaded = "3.9.5", OwnSha = MaintenanceServices.Sha256(engine), EngineTag = "v1.6.37", RealSuccessor = successor,
+            EngineSha = Convert.ToHexStringLower(SHA256.HashData(successor)),
+            AfterPlacement = path =>
+            {
+                if (how == "quarantined") File.Delete(path);
+                if (how != "denied") return;
+                var file = new FileInfo(path);
+                var access = file.GetAccessControl();
+                access.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+                    System.Security.AccessControl.FileSystemRights.ExecuteFile, System.Security.AccessControl.AccessControlType.Deny));
+                file.SetAccessControl(access);
+            },
+        };
+        Assert.Equal(1, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(working, File.ReadAllBytes(engine));  // the task starts a working engine again
+        var receipt = Status(profile);
+        Assert.Equal(("failed", "1.6.37"), (receipt.GetProperty("state").GetString(), receipt.GetProperty("refusedEngine").GetProperty("version").GetString()));
+        Assert.Contains("Win32Exception", receipt.GetProperty("message").GetString());
+        Assert.Contains("engine 1.6.36 was put back", receipt.GetProperty("message").GetString());
     }
 
     [Fact]

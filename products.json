@@ -1,5 +1,5 @@
 {
-  "$comment": "Products shown by the NexusSystem app, in this order. Read at start: no app release is needed to add, move or release a product. state: ready (installed by the AI apps through get-nexus.ps1 -Only key), store (store link), soon.",
+  "$comment": "Products shown by the NexusSystem app, in this order. Read at start: no app release is needed to add, move or release a product. state: ready (installed by the AI apps through get-nexus.ps1 -Only key), store (store link), soon. rights: what the product does by itself (can), only after a yes (asks) and refuses (never), true of its released code; change them with the behaviour.",
   "schema": 1,
   "groups": [
     {
@@ -26,7 +26,25 @@
         "en": "Your Windows apps in the background: see a window, click, type, menus, shortcuts, without taking your mouse."
       },
       "banner": "https://julienpiron.fr/nexuswindows/assets/nexuswindows-video-poster.webp",
-      "video": "https://media.julienpiron.fr/videos/nexuswindows.h264.mp4"
+      "video": "https://media.julienpiron.fr/videos/nexuswindows.h264.mp4",
+      "rights": {
+        "can": [
+          { "fr": "Voir vos fenêtres, même cachées, et lire vos notifications et votre presse-papiers", "en": "See your windows, even covered ones, and read your notifications and clipboard" },
+          { "fr": "Ouvrir vos applis et des sites, y cliquer et y écrire avec vos comptes connectés", "en": "Open your apps and websites, click and type in them with your signed-in accounts" },
+          { "fr": "Taper des commandes dans un terminal, même administrateur si NexusFree est installé", "en": "Type commands in a terminal, even an administrator one if NexusFree is installed" },
+          { "fr": "Transmettre ce qu'il lit à votre appli IA, qui peut l'envoyer à son service en ligne", "en": "Pass what it reads to your AI app, which may send it to its online service" },
+          { "fr": "Démarrer et s'arrêter avec votre appli IA, sans se lancer seul à l'ouverture de Windows", "en": "Start and stop with your AI app, without launching by itself when Windows starts" },
+          { "fr": "Passer un instant une fenêtre au premier plan, puis vous rendre la vôtre", "en": "Briefly bring a window to the front, then give you yours back" }
+        ],
+        "asks": [
+          { "fr": "Boutons Envoyer, Payer… reconnus : l'IA doit confirmer votre oui, sauf dans un terminal", "en": "Recognized Send, Pay… buttons: the AI must confirm your yes, except in a terminal" },
+          { "fr": "Prendre votre souris : l'IA doit signaler votre accord, que l'outil ne peut pas vérifier", "en": "Take over your mouse: the AI must state your agreement, which the tool cannot verify" }
+        ],
+        "never": [
+          { "fr": "Piloter une appli de mots de passe connue ou remplir un champ de mot de passe reconnu", "en": "Control a known password manager app or fill in a field recognized as a password" },
+          { "fr": "Agir dans les 2 minutes qui suivent l'arrêt d'urgence Ctrl+Alt+Maj+Échap", "en": "Act during the 2 minutes after the emergency stop Ctrl+Alt+Shift+Esc" }
+        ]
+      }
     },
     {
       "key": "android",
@@ -40,7 +58,26 @@
         "en": "Your Android phone over ADB: screen, gestures, SMS, notifications, files, settings."
       },
       "banner": "https://julienpiron.fr/nexusandroid/assets/nexusandroid-video-poster.webp",
-      "video": "https://media.julienpiron.fr/videos/nexusandroid.h264.mp4"
+      "video": "https://media.julienpiron.fr/videos/nexusandroid.h264.mp4",
+      "rights": {
+        "can": [
+          { "fr": "Voir l'écran du téléphone, toucher, écrire, ouvrir des applis et des liens", "en": "See the phone's screen, tap, type, open apps and links" },
+          { "fr": "Lire vos SMS, notifications, contacts, appels, agenda et dernière position connue", "en": "Read your texts, notifications, contacts, calls, calendar and last known location" },
+          { "fr": "Copier des fichiers entre PC et téléphone, régler le Wi-Fi, le Bluetooth ou le volume", "en": "Copy files between PC and phone, change Wi-Fi, Bluetooth or volume" },
+          { "fr": "Donner ce qu'il lit à votre appli IA, qui peut l'envoyer à son service en ligne", "en": "Give what it reads to your AI app, which may send it to its online service" },
+          { "fr": "Démarrer avec votre session Windows, télécharger ses outils chez Google et GitHub", "en": "Start when you sign in to Windows, download its tools from Google and GitHub" },
+          { "fr": "Lire l'écran de vos applis bancaires et y naviguer si l'IA dit que vous êtes d'accord", "en": "Read the screen of your banking apps, and move around in them if the AI says you agree" },
+          { "fr": "Supprimer un message ou une photo par un bouton « Supprimer », sans vous demander", "en": "Delete a message or a photo with a plain \"Delete\" button, without asking you" }
+        ],
+        "asks": [
+          { "fr": "Envoyer, appeler, payer, publier par un bouton reconnu ; c'est l'IA qui transmet votre oui", "en": "Send, call, pay or publish with a recognized button; the AI is what passes on your yes" },
+          { "fr": "Installer un APK du PC, désinstaller, effacer les données ; c'est l'IA qui dit votre oui", "en": "Install an APK from the PC, uninstall, erase app data; the AI is what passes on your yes" }
+        ],
+        "never": [
+          { "fr": "Toucher un bouton d'argent ou d'envoi reconnu dans une appli bancaire qu'il connaît", "en": "Tap a recognized money or send button in a banking app it knows" },
+          { "fr": "Taper au clavier dans un champ signalé comme mot de passe, ou le code de verrouillage", "en": "Type with the keyboard in a field marked as a password, or enter the lock screen code" }
+        ]
+      }
     },
     {
       "key": "browser",
@@ -54,7 +91,24 @@
         "en": "Your real Chrome, with your sessions, in background tabs."
       },
       "banner": "https://julienpiron.fr/nexusbrowser/assets/nexusbrowser-video-poster.webp",
-      "video": "https://media.julienpiron.fr/videos/nexusbrowser.h264.mp4"
+      "video": "https://media.julienpiron.fr/videos/nexusbrowser.h264.mp4",
+      "rights": {
+        "can": [
+          { "fr": "Lire vos sites connectés, mails compris, y cliquer et transmettre ce qu'il lit à votre IA", "en": "Read your signed-in sites, email included, click there and pass what it reads to your AI" },
+          { "fr": "Reprendre un onglet que vous avez laissé ouvert, sans vous le demander", "en": "Take over a tab you left open, without asking you" },
+          { "fr": "Lancer un script qui voit tout dans la page, même un mot de passe déjà saisi", "en": "Run a script that sees everything in the page, even a password already typed" },
+          { "fr": "Envoyer vers un site des fichiers de votre PC, sans vous le demander", "en": "Upload files from your PC to a website, without asking you" },
+          { "fr": "Démarrer avec votre session Windows et chercher ses mises à jour sur GitHub", "en": "Start when you sign in to Windows and look for its updates on GitHub" }
+        ],
+        "asks": [
+          { "fr": "Boutons Envoyer, Payer… reconnus : l'IA doit confirmer votre accord, sauf par un script", "en": "Recognized Send, Pay… buttons: the AI must confirm your agreement, except through a script" }
+        ],
+        "never": [
+          { "fr": "Envoyer un fichier pris dans vos dossiers de clés SSH ou de profil Chrome", "en": "Upload a file taken from your SSH key or Chrome profile folders" },
+          { "fr": "Agir dans un onglet qu'une autre appli d'IA est en train d'utiliser", "en": "Act in a tab that another AI app is using" },
+          { "fr": "Agir dans les 2 minutes qui suivent l'arrêt d'urgence de NexusWindows", "en": "Act during the 2 minutes after the NexusWindows emergency stop" }
+        ]
+      }
     },
     {
       "key": "keypad",
@@ -68,7 +122,25 @@
         "en": "Logitech's MX Creative Keypad becomes your AI apps' dashboard."
       },
       "banner": "https://julienpiron.fr/nexuskeypad/assets/nexuskeypad-video-poster.webp",
-      "video": "https://media.julienpiron.fr/videos/nexuskeypad.h264.mp4"
+      "video": "https://media.julienpiron.fr/videos/nexuskeypad.h264.mp4",
+      "rights": {
+        "can": [
+          { "fr": "Laisser une IA appuyer sur les 18 touches du pad à votre place, sans vous demander", "en": "Let an AI press the keypad's 18 keys for you, without asking" },
+          { "fr": "Capturer votre écran et coller l'image dans la conversation de l'IA, avec une touche", "en": "Capture your screen and paste the image into the AI's conversation, with one key" },
+          { "fr": "Ouvrir le micro ou installer toutes les mises à jour Windows et Store, avec une touche", "en": "Open the microphone or install all Windows and Store updates, with one key" },
+          { "fr": "Copier sur le PC chaque nouvelle photo ou capture d'écran du téléphone Android relié", "en": "Copy each new photo or screenshot from your linked Android phone to the PC" },
+          { "fr": "Démarrer avec Logi Options+ et relancer son service quand l'écran s'éteint", "en": "Start with Logi Options+ and restart its service when the screen turns off" },
+          { "fr": "Laisser tout programme lancé sous votre compte Windows appuyer aussi sur ces touches", "en": "Let any program running under your Windows account press these keys too" },
+          { "fr": "Lire les titres de Chrome pour compter vos non-lus, à défaut NexusBrowser ou le téléphone", "en": "Read Chrome's titles to count your unread items, or else use NexusBrowser or the phone" }
+        ],
+        "asks": [
+          { "fr": "Connecter une IA par sa touche ; l'installation, elle, le fait d'office", "en": "Connect an AI from its key; the installer does it without asking" }
+        ],
+        "never": [
+          { "fr": "Envoyer quoi que ce soit à son auteur : ni vos images, ni vos titres, ni ses journaux", "en": "Send anything to its author: not your images, your titles or its logs" },
+          { "fr": "Envoyer l'image qu'il colle : il s'arrête avant le bouton Envoyer", "en": "Send the image it pastes: it stops before the Send button" }
+        ]
+      }
     },
     {
       "key": "relay",
@@ -82,7 +154,21 @@
         "en": "Your AI apps talk to each other."
       },
       "banner": "https://julienpiron.fr/nexusrelay/assets/nexusrelay-video-poster.webp",
-      "video": "https://media.julienpiron.fr/videos/nexusrelay.h264.mp4"
+      "video": "https://media.julienpiron.fr/videos/nexusrelay.h264.mp4",
+      "rights": {
+        "can": [
+          { "fr": "Faire travailler vos autres IA, sur leurs abonnements, sans vous demander", "en": "Put your other AI apps to work, on their own subscriptions, without asking you" },
+          { "fr": "Donner une copie de vos fichiers à une autre IA, qui l'envoie à son service en ligne", "en": "Give a copy of your files to another AI, which sends it to its online service" },
+          { "fr": "Garder messages et fichiers joints sur ce PC, non chiffrés, lisibles par vos IA", "en": "Keep messages and attached files on this PC, unencrypted, readable by your AI apps" },
+          { "fr": "Démarrer avec votre session, puis ouvrir Antigravity si un message l'attend", "en": "Start when you sign in, then open Antigravity if a message is waiting for it" },
+          { "fr": "Contacter GitHub chaque jour pour les mises à jour, sans envoyer vos messages", "en": "Contact GitHub every day about updates, without sending your messages" },
+          { "fr": "Réveiller une IA qui modifie des fichiers ou lance des commandes, selon ses réglages", "en": "Wake an AI app that changes files or runs commands, depending on its own settings" }
+        ],
+        "never": [
+          { "fr": "Accepter une connexion venant d'un autre appareil", "en": "Accept a connection coming from another device" },
+          { "fr": "Dire oui à votre place si Codex demande une autorisation pendant un échange", "en": "Say yes for you if Codex asks for permission during an exchange" }
+        ]
+      }
     },
     {
       "key": "free",
@@ -95,6 +181,24 @@
       "about": {
         "fr": "Élévation administrateur et exécution privilégiée SYSTEM sans blocage UAC pour la Trinité.",
         "en": "Administrator elevation and SYSTEM privileged execution without UAC friction for the Trinity."
+      },
+      "rights": {
+        "can": [
+          { "fr": "Exécuter n'importe quelle commande avec tous les droits sur Windows, sans confirmation", "en": "Run any command with full rights over Windows, with no confirmation" },
+          { "fr": "Lire, modifier ou effacer fichiers, réglages et logiciels, même ceux des autres comptes", "en": "Read, change or delete files, settings and software, even those of other accounts" },
+          { "fr": "Agir en administrateur avec votre compte si sa session est ouverte, même verrouillée", "en": "Act as administrator with your account while it is signed in, even if locked" },
+          { "fr": "Donner ce même pouvoir à tout programme lancé sous votre compte, pas seulement à vos IA", "en": "Give this same power to any program running under your account, not only your AI apps" },
+          { "fr": "Utiliser Internet dans ses commandes ; leur résultat est remis à votre appli IA", "en": "Use the Internet in its commands; their result is handed to your AI app" },
+          { "fr": "Se mettre à jour ensuite sans nouvelle demande de Windows", "en": "Update itself later with no new Windows prompt" }
+        ],
+        "asks": [
+          { "fr": "S'installer la première fois : Windows demande votre accord administrateur", "en": "Install itself the first time: Windows asks for your administrator approval" }
+        ],
+        "never": [
+          { "fr": "Obéir à un autre compte Windows du PC, sauf s'il a les droits administrateur", "en": "Obey another Windows account on the PC, unless it has administrator rights" },
+          { "fr": "Envoyer de lui-même des données sur Internet, en dehors des commandes demandées", "en": "Send data over the Internet by itself, apart from the commands it is asked to run" },
+          { "fr": "Se lancer tout seul à l'ouverture de Windows ou à heure fixe", "en": "Start by itself when Windows starts or at a set time" }
+        ]
       }
     },
     {
@@ -110,7 +214,23 @@
         "fr": "Votre PC en un coup d'œil : CPU, GPU, NPU, RAM, disque et réseau en direct sur votre fond d'écran.",
         "en": "Your PC at a glance: CPU, GPU, NPU, RAM, disk and network live on your wallpaper."
       },
-      "banner": "https://julienpiron.fr/nexuswpp/assets/nexuswpp-cockpit-20261013-768.webp"
+      "banner": "https://julienpiron.fr/nexuswpp/assets/nexuswpp-cockpit-20261013-768.webp",
+      "rights": {
+        "can": [
+          { "fr": "Démarrer tout seul à l'ouverture de session, réglable dans les paramètres de Windows", "en": "Start by itself when you sign in; you can change this in Windows Settings" },
+          { "fr": "Lire l'activité du PC et afficher sur le bureau le nom des applis les plus gourmandes", "en": "Read the PC's activity and show on the desktop the names of the heaviest apps" },
+          { "fr": "Interroger 1.1.1.1 ou 8.8.8.8 toutes les 5 s, bureau visible, pour mesurer la latence", "en": "Ping 1.1.1.1 or 8.8.8.8 every 5 s, while the desktop shows, to measure latency" },
+          { "fr": "Changer le mode d'alimentation de Windows dès qu'on clique sur ses boutons du bureau", "en": "Change the Windows power mode as soon as its desktop buttons are clicked" },
+          { "fr": "Suivre les clics gauches de la souris pour repérer ceux destinés à ces boutons", "en": "Watch left mouse clicks to spot the ones meant for those buttons" }
+        ],
+        "asks": [
+          { "fr": "Se lancer plus tôt à l'ouverture de session si vous cochez « Démarrage prioritaire »", "en": "Start earlier when you sign in if you tick \"Priority startup\"" }
+        ],
+        "never": [
+          { "fr": "Offrir un outil à vos IA : c'est un fond d'écran, pas un assistant", "en": "Give your AI apps a tool: it is a wallpaper, not an assistant" },
+          { "fr": "Ouvrir un site web ou télécharger un fichier depuis son affichage", "en": "Open a website or download a file from its display" }
+        ]
+      }
     }
   ]
 }

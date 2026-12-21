@@ -1,7 +1,9 @@
 # Pictures of every page in French and English, dark and light, on the made-up demo profile (Initialize-NexusDemoProfile):
 # never the real user's data. The app's --capture mode shows its window away from the desktop, without activation,
 # and this script checks that it never becomes the foreground window.
-param([string]$Out = (Join-Path $PSScriptRoot '..\dist\captures'), [string]$Size = '1366x860')
+param([string]$Out = (Join-Path $PSScriptRoot '..\dist\captures'), [string]$Size = '1366x860',
+      # The build to start: '' the usual one, or a NexusBuildVariant (another checkout's own folders: Directory.Build.props).
+      [string]$Variant = '')
 $ErrorActionPreference = 'Stop'
 function Resolve-NexusCaptureOutput([string]$Path, [string]$ProjectRoot) {
     $target = [IO.Path]::GetFullPath($Path).TrimEnd('\')
@@ -118,7 +120,7 @@ $output = Resolve-NexusCaptureOutput $Out (Split-Path $PSScriptRoot)
 $Out = $output.Path
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $architecture = if ($architecture -eq 'ARM64') { 'ARM64' } else { 'x64' }
-$exe = Get-ChildItem (Join-Path $HOME ".nexus\build\NexusSystem\Nexus.App\bin\$architecture") -Recurse -Filter NexusSystem.exe |
+$exe = Get-ChildItem (Join-Path $HOME ".nexus\build\NexusSystem\Nexus.App$Variant\bin\$architecture") -Recurse -Filter NexusSystem.exe |
     Where-Object { $_.Directory.Name -eq 'publish' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 # The published app: the native code the package carries (a plain build runs the same app under the .NET JIT instead).
 if (-not $exe) { throw "Publish src\Nexus.App first: dotnet publish src/Nexus.App -c Release -p:Platform=$architecture -r win-$($architecture.ToLowerInvariant())" }

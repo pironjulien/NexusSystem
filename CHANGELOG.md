@@ -8,6 +8,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.35.0] - 2026-12-22
+
+### Added
+- Each product's page says what it can do on this PC, before you install it: what it does by itself, what needs your
+  agreement, what it cannot do. Written from each product's code, the worrying parts included.
+
+### Changed
+- What your AI apps did and the guides are now two tabs of one card, so each can be read in full.
+- The first start without a network shows the complete product list.
+
 ## [app 1.0.34.0] - 2026-12-22
 
 ### Changed
@@ -1844,6 +1854,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...HEAD
+[app 1.0.35.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [app 1.0.34.0]: https://github.com/pironjulien/NexusSystem/commit/a6693d74b766995368ee040e0753521252e3219f
 [1.12.22]: https://github.com/pironjulien/NexusSystem/compare/v1.12.21...v1.12.22
 [app 1.0.33.0]: https://github.com/pironjulien/NexusSystem/commit/ede6429d38730e37fa389866e8a87fad76fcf8e9

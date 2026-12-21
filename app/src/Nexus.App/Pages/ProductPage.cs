@@ -8,8 +8,8 @@ namespace Nexus.App.Pages;
 /// <summary>
 /// A product's page, the same for every product: a banner in the product's color (icon, name, one sentence, the one
 /// button and its state), then the whole window used: on the left the product's own page of julienpiron.fr (its video
-/// and explanations, read live), on the right "On this PC" (ready, or what is left to do), what the AI apps did with it
-/// (its journal, 24 hours) and the guides.
+/// and explanations, read live) or what it may do on this PC, on the right "On this PC" (ready, or what is left to do),
+/// then, a tab at a time, what the AI apps did with it (its journal, 24 hours) and the guides.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "A XAML page is never disposed; the token source is cancelled on Unloaded.")]
 public sealed partial class ProductPage : UserControl
@@ -24,8 +24,14 @@ public sealed partial class ProductPage : UserControl
     DispatcherTimer? timer;
     FrameworkElement? here;
 
-    /// <summary>--capture: "On this PC" is always in view now that the column fits the window.</summary>
-    public bool ShowHere() => here is not null;
+    readonly List<SelectorBar> bars = [];
+
+    /// <summary>--capture: the page a second time, its cards on their second tab ("On this PC" is always in view).</summary>
+    public bool ShowHere()
+    {
+        foreach (var tabs in bars.Where(b => b.Items.Count > 1)) tabs.SelectedItem = tabs.Items[1];
+        return here is not null;
+    }
 
     public ProductPage(Product product)
     {
@@ -105,6 +111,8 @@ public sealed partial class ProductPage : UserControl
         FrameworkElement left = product.PageFor(Text.French) is { } address ? Site(address)
             : Section(Text.Get("Section.About"), Ui.Column(12, Ui.Body(Catalog.About(product)), Ui.Body(Text.Get("Here.Soon"), secondary: true)));
         left.VerticalAlignment = left is Border ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+        // Beside the presentation, in the page's largest place: what the product may do on this PC, all of it in view.
+        if (product.Rights is { } rights) left = WithRights(left, rights);
 
         // Right: "On this PC", then the guides, then the journal.
         // A grid, not a horizontal panel: the sentence wraps in the card's width instead of being cut.
@@ -121,37 +129,26 @@ public sealed partial class ProductPage : UserControl
         var thisPc = Ui.Column(14, summary, status);
         var help = Ui.Column(12);
         foreach (var (step, isHelp) in Steps.For(product, folders, ais)) (isHelp ? help : thisPc).Children.Add(step);
-        // The whole column fits in the window: "On this PC" at its size, the guides under it, the journal takes what is
-        // left; a card too long for its share scrolls inside itself, never the page.
+        // The whole column fits in the window: "On this PC" at its size, then one card for the rest, a tab at a time (what
+        // the AI apps did with the product, the guides): three cards one under the other were each cut.
         var panel = new Grid { RowSpacing = 16 };
-        void Add(FrameworkElement card, GridLength height)
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        panel.Children.Add(here = Section(Text.Get("Tab.ThisPc"), thisPc, scrolls: true));
+        var activity = Activity(product);
+        // The tabs keep their place, less of it with nothing but "no activity" to say; "On this PC" scrolls inside the rest.
+        var kept = help.Children.Count > 0 || activity is Panel ? 240 : activity is null ? 0 : 140;
+        panel.SizeChanged += (_, _) => here.MaxHeight = Math.Max(160, panel.ActualHeight - kept);
+        here.MaxHeight = 360;
+        var tabs = new List<(string Title, UIElement Content)>();
+        if (activity is not null) tabs.Add((Text.Get("Tab.Activity"), activity));
+        if (help.Children.Count > 0) tabs.Add((Text.Get("Tab.Guides"), help));
+        if (tabs.Count > 0)
         {
-            panel.RowDefinitions.Add(new RowDefinition { Height = height });
-            Grid.SetRow(card, panel.RowDefinitions.Count - 1);
+            var card = Tabs(tabs);
+            Grid.SetRow(card, 1);
             panel.Children.Add(card);
         }
-        Add(here = Section(Text.Get("Tab.ThisPc"), thisPc, scrolls: true), GridLength.Auto);
-        var activity = Activity(product);
-        if (help.Children.Count > 0)
-        {
-            var guides = Section(Text.Get("Help"), help, scrolls: true);
-            // With the journal below, the guides keep at most half of what "On this PC" leaves; alone, they take it all.
-            if (activity is not null)
-            {
-                void Share()
-                {
-                    // A short window: "On this PC" keeps 40 %, the guides and the journal share the rest, each scrolling inside.
-                    here!.MaxHeight = Math.Max(160, panel.ActualHeight * 0.4);
-                    guides.MaxHeight = Math.Max(140, (panel.ActualHeight - here.ActualHeight - 2 * panel.RowSpacing) / 2);
-                }
-                panel.SizeChanged += (_, _) => Share();
-                here!.SizeChanged += (_, _) => Share();
-            }
-            else guides.VerticalAlignment = VerticalAlignment.Top;
-            Add(guides, activity is null ? new GridLength(1, GridUnitType.Star) : GridLength.Auto);
-        }
-        if (activity is not null) Add(Section(Text.Get("Activity"), activity, scrolls: true), new GridLength(1, GridUnitType.Star));
-        here.MaxHeight = 360;
 
         var body = new Grid { ColumnSpacing = 20 };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -201,6 +198,91 @@ public sealed partial class ProductPage : UserControl
         var card = Ui.Card(inner, padding: 20);
         card.VerticalAlignment = VerticalAlignment.Stretch;
         return card;
+    }
+
+    /// <summary>One card with a tab per content, the first one shown; the content scrolls inside the card.</summary>
+    Border Tabs(List<(string Title, UIElement Content)> tabs)
+    {
+        var bar = new SelectorBar { Margin = new Thickness(-12, -8, 0, 0) };
+        bars.Add(bar);
+        var scroll = Reachable(new ScrollViewer { Margin = new Thickness(0, 0, -12, 0) }, string.Join(", ", tabs.Select(tab => tab.Title)));
+        var holder = new Border { Padding = new Thickness(0, 0, 12, 0) };
+        scroll.Content = holder;
+        foreach (var (title, _) in tabs) bar.Items.Add(new SelectorBarItem { Text = title });
+        bar.SelectionChanged += (_, _) =>
+        {
+            var index = bar.Items.IndexOf(bar.SelectedItem);
+            if (index < 0) return;
+            holder.Child = tabs[index].Content;
+            scroll.ChangeView(null, 0, null, disableAnimation: true);
+        };
+        bar.SelectedItem = bar.Items[0];
+        var inner = new Grid { RowSpacing = 12 };
+        inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        inner.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        inner.Children.Add(bar);
+        Grid.SetRow(scroll, 1);
+        inner.Children.Add(scroll);
+        var card = Ui.Card(inner, padding: 20);
+        card.VerticalAlignment = VerticalAlignment.Stretch;
+        return card;
+    }
+
+    /// <summary>A scrolling text the keyboard reaches (Tab) and scrolls (arrows, Page Down), named for screen readers.</summary>
+    static ScrollViewer Reachable(ScrollViewer scroll, string name)
+    {
+        scroll.IsTabStop = true;
+        scroll.UseSystemFocusVisuals = true;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scroll, name);
+        return scroll;
+    }
+
+    /// <summary>The presentation and the rights, one at a time; the presentation (a web page) is hidden, never rebuilt.</summary>
+    Grid WithRights(FrameworkElement presentation, ProductRights rights)
+    {
+        var bar = new SelectorBar { Margin = new Thickness(-12, -8, 0, 0) };
+        bar.Items.Add(new SelectorBarItem { Text = Text.Get("Tab.About") });
+        bar.Items.Add(new SelectorBarItem { Text = Text.Get("Tab.Rights") });
+        bars.Add(bar);
+        // Only text inside: the list itself takes the keyboard focus, or its last lines could be reached by mouse alone.
+        var scroll = Reachable(new ScrollViewer { Content = new Border { Child = Rights(rights), Padding = new Thickness(0, 0, 12, 0) }, Margin = new Thickness(0, 0, -12, 0) }, Text.Get("Tab.Rights"));
+        var list = Ui.Card(scroll, padding: 20);
+        list.VerticalAlignment = VerticalAlignment.Top;
+        bar.SelectionChanged += (_, _) =>
+        {
+            if (bar.SelectedItem is null) return;  // Ctrl+click on the current tab clears the selection: the content stays
+            var first = bar.SelectedItem == bar.Items[0];
+            presentation.Visibility = first ? Visibility.Visible : Visibility.Collapsed;
+            list.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+        };
+        bar.SelectedItem = bar.Items[0];
+        var grid = new Grid { RowSpacing = 8 };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(bar);
+        foreach (var content in new[] { presentation, list })
+        {
+            Grid.SetRow(content, 1);
+            grid.Children.Add(content);
+        }
+        return grid;
+    }
+
+    /// <summary>What the product can do on this PC, what it asks for first, what it never does.</summary>
+    static StackPanel Rights(ProductRights rights)
+    {
+        var column = Ui.Column(16);
+        void Group(string title, string glyph, string brush, IReadOnlyList<ProductRight> lines)
+        {
+            if (lines.Count == 0) return;
+            var group = Ui.Column(8, Ui.Strong(Text.Get(title)));
+            foreach (var line in lines) group.Children.Add(Ui.Line(glyph, brush, Text.French ? line.Fr : line.En));
+            column.Children.Add(group);
+        }
+        Group("Rights.Can", "\uE73E", "TextFillColorSecondaryBrush", rights.Can);
+        Group("Rights.Asks", "\uE897", "SystemFillColorCautionBrush", rights.Asks);
+        Group("Rights.Never", "\uE733", "SystemFillColorSuccessBrush", rights.Never);
+        return column;
     }
 
     /// <summary>What the AI apps did with the product in the last 24 hours (its journal), newest first; none without one.</summary>
