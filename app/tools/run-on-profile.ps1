@@ -18,8 +18,8 @@ if ($Fresh) {
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $architecture = if ($architecture -eq 'ARM64') { 'ARM64' } else { 'x64' }
 $exe = Get-ChildItem (Join-Path $HOME ".nexus\build\NexusSystem\Nexus.App\bin\$architecture") -Recurse -Filter NexusSystem.exe |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $exe) { throw 'Build src\Nexus.App first (output under ~\.nexus\build\NexusSystem).' }
+    Where-Object { $_.Directory.Name -eq 'publish' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $exe) { throw "Publish src\Nexus.App first: dotnet publish src/Nexus.App -c Release -p:Platform=$architecture -r win-$($architecture.ToLowerInvariant())" }
 $start = New-Object Diagnostics.ProcessStartInfo $exe.FullName, "--quiet --lang $Lang"
 $start.UseShellExecute = $false
 $env_ = $start.Environment

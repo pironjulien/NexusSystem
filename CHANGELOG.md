@@ -8,6 +8,14 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.33.0] - 2026-12-22
+
+### Changed
+- A much lighter app: compiled to native code, without the Windows AI, search and widget modules it never used. The
+  download is 32 MB instead of 118 MB, and the installed app 76 MB instead of 303 MB (x64).
+- Installs the NexusSystem 1.12.21 maintenance engine: a check with nothing new takes about two seconds instead of
+  twenty, and a new engine that cannot run on this PC is replaced by the previous one.
+
 ## [1.12.21] - 2026-12-21
 
 ### Changed
@@ -1808,6 +1816,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.21...HEAD
+[app 1.0.33.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [1.12.21]: https://github.com/pironjulien/NexusSystem/compare/v1.12.20...v1.12.21
 [1.12.20]: https://github.com/pironjulien/NexusSystem/compare/v1.12.19...v1.12.20
 [1.12.19]: https://github.com/pironjulien/NexusSystem/compare/v1.12.18...v1.12.19

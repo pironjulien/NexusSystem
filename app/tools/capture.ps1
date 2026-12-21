@@ -119,37 +119,48 @@ $Out = $output.Path
 $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $architecture = if ($architecture -eq 'ARM64') { 'ARM64' } else { 'x64' }
 $exe = Get-ChildItem (Join-Path $HOME ".nexus\build\NexusSystem\Nexus.App\bin\$architecture") -Recurse -Filter NexusSystem.exe |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $exe) { throw 'Build src\Nexus.App first (output under ~\.nexus\build\NexusSystem).' }
-$demo = Join-Path ([IO.Path]::GetTempPath()) ('nexus-demo-' + [guid]::NewGuid().ToString('N'))
-Initialize-NexusDemoProfile $demo
+    Where-Object { $_.Directory.Name -eq 'publish' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+# The published app: the native code the package carries (a plain build runs the same app under the .NET JIT instead).
+if (-not $exe) { throw "Publish src\Nexus.App first: dotnet publish src/Nexus.App -c Release -p:Platform=$architecture -r win-$($architecture.ToLowerInvariant())" }
 $Out = Initialize-NexusCaptureOutput $Out (Split-Path $PSScriptRoot)
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);' -Name Foreground -Namespace NexusCapture
 $changed = $false  # true when a NexusSystem window was ever the foreground one (the user may switch windows meanwhile)
 $saved = @{ USERPROFILE = $env:USERPROFILE; APPDATA = $env:APPDATA; LOCALAPPDATA = $env:LOCALAPPDATA;
             CODEX_HOME = $env:CODEX_HOME; NEXUS_JOURNAL_HOME = $env:NEXUS_JOURNAL_HOME }
+$runs = @()
 try {
-    $env:USERPROFILE = $demo; $env:APPDATA = "$demo\AppData\Roaming"; $env:LOCALAPPDATA = "$demo\AppData\Local"
-    $env:CODEX_HOME = "$demo\.codex"; $env:NEXUS_JOURNAL_HOME = "$demo\AppData\Local\NexusJournal"
-    # The app waits 4 s before each picture: home, Updates, and two per product (its page, then "On this PC"), plus
-    # 30 s for the start and WebView2. A fixed 90 s stopped fitting once the catalog reached nine products.
-    $products = @((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..\..\products.json') | ConvertFrom-Json).products).Count
-    $ticks = (4 * (2 + 2 * $products) + 30) * 4  # 250 ms ticks
-    foreach ($run in @('fr dark', 'en dark', 'fr light', 'en light')) {
-        $lang, $theme = $run -split ' '
-        $process = Start-Process $exe.FullName -ArgumentList "--capture `"$Out`" --size $Size --lang $lang --theme $theme" -PassThru
-        for ($i = 0; $i -lt $ticks -and -not $process.HasExited; $i++) {
-            Start-Sleep -Milliseconds 250
-            $owner = 0
-            [void][NexusCapture.Foreground]::GetWindowThreadProcessId([NexusCapture.Foreground]::GetForegroundWindow(), [ref]$owner)
-            if ($owner -eq $process.Id) { $changed = $true }
-        }
-        if (-not $process.HasExited) { $process.Kill(); throw "capture $run did not finish" }
-        if ($process.ExitCode) { throw "capture $run failed ($($process.ExitCode))" }
+    # The four runs at once, each on a demo profile of its own (WebView2 keeps one language per data folder).
+    foreach ($name in @('fr dark', 'en dark', 'fr light', 'en light')) {
+        $lang, $theme = $name -split ' '
+        $demo = Join-Path ([IO.Path]::GetTempPath()) ('nexus-demo-' + [guid]::NewGuid().ToString('N'))
+        $run = [pscustomobject]@{ Name = $name; Demo = $demo; Process = $null }
+        $runs += $run
+        Initialize-NexusDemoProfile $demo
+        $env:USERPROFILE = $demo; $env:APPDATA = "$demo\AppData\Roaming"; $env:LOCALAPPDATA = "$demo\AppData\Local"
+        $env:CODEX_HOME = "$demo\.codex"; $env:NEXUS_JOURNAL_HOME = "$demo\AppData\Local\NexusJournal"
+        $run.Process = Start-Process $exe.FullName -ArgumentList "--capture `"$Out`" --size $Size --lang $lang --theme $theme" -PassThru
+        $null = $run.Process.Handle  # keeps the exit code readable once it has exited
+        foreach ($variable in $saved.Keys) { Set-Item "Env:$variable" $saved[$variable] }
     }
+    # The app waits 4 s before each picture: home, Updates, and two per product (its page, then "On this PC"), plus
+    # 60 s for the start and WebView2. A fixed 90 s stopped fitting once the catalog reached nine products.
+    $products = @((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..\..\products.json') | ConvertFrom-Json).products).Count
+    $deadline = (Get-Date).AddSeconds(4 * (2 + 2 * $products) + 60)
+    while (($open = @($runs | Where-Object { -not $_.Process.HasExited })) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+        $owner = 0
+        [void][NexusCapture.Foreground]::GetWindowThreadProcessId([NexusCapture.Foreground]::GetForegroundWindow(), [ref]$owner)
+        if ($owner -in $runs.Process.Id) { $changed = $true }
+    }
+    if ($open) { throw "capture $($open.Name -join ', ') did not finish" }
+    $failed = @($runs | Where-Object { $_.Process.ExitCode })
+    if ($failed) { throw "capture $(($failed | ForEach-Object { "$($_.Name) ($($_.Process.ExitCode))" }) -join ', ') failed" }
 } finally {
-    foreach ($name in $saved.Keys) { Set-Item "Env:$name" $saved[$name] }
-    Remove-Item $demo -Recurse -Force -ErrorAction SilentlyContinue
+    foreach ($variable in $saved.Keys) { Set-Item "Env:$variable" $saved[$variable] }
+    foreach ($run in $runs) {
+        if ($run.Process -and -not $run.Process.HasExited) { $run.Process.Kill() }
+        Remove-Item $run.Demo -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 if ($changed) { throw 'A NexusSystem window took the foreground during the capture.' }
 Write-Host "$((Get-ChildItem -LiteralPath $Out -Filter *.png).Count) pictures in $Out, foreground never taken"

@@ -6,6 +6,14 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.33.0] - 2026-12-22
+
+### Modifié
+- Une appli bien plus légère : compilée en code natif, sans les modules Windows d'IA, de recherche et de widgets
+  qu'elle n'utilisait pas. Le téléchargement passe de 118 Mo à 32 Mo, et l'appli installée de 303 Mo à 76 Mo (x64).
+- Installe le moteur de maintenance NexusSystem 1.12.21 : une vérification sans nouveauté prend environ deux secondes
+  au lieu de vingt, et un nouveau moteur qui ne peut pas tourner sur ce PC est remplacé par le précédent.
+
 ## [app 1.0.32.0] - 2026-12-18
 
 ### Modifié

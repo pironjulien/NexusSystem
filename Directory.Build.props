@@ -1,9 +1,10 @@
 <Project>
   <!-- Build and test output outside OneDrive: one folder per project under ~\.nexus\build\NexusSystem.
        The user profile comes from .NET, not $(USERPROFILE): Dependabot restores on Linux, where USERPROFILE is unset
-       and '\.nexus' at the file system root was denied, so its NuGet updates silently found nothing. -->
+       and '\.nexus' at the file system root was denied, so its NuGet updates silently found nothing.
+       NexusBuildVariant: another set of folders for a build that must not share its intermediate files (the MSIX). -->
   <PropertyGroup>
-    <NexusBuildRoot>$([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.UserProfile)), '.nexus', 'build', 'NexusSystem', '$(MSBuildProjectName)'))\</NexusBuildRoot>
+    <NexusBuildRoot>$([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.UserProfile)), '.nexus', 'build', 'NexusSystem', '$(MSBuildProjectName)$(NexusBuildVariant)'))\</NexusBuildRoot>
     <BaseOutputPath>$(NexusBuildRoot)bin\</BaseOutputPath>
     <BaseIntermediateOutputPath>$(NexusBuildRoot)obj\</BaseIntermediateOutputPath>
   </PropertyGroup>

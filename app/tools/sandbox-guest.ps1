@@ -84,8 +84,14 @@ try {
     $archive = [IO.Compression.ZipFile]::OpenRead($msix)
     try {
         $signedPackage = $null -ne $archive.GetEntry('AppxSignature.p7x')
-        foreach ($runtime in 'coreclr.dll','hostfxr.dll','Microsoft.UI.Xaml.dll') {
+        foreach ($runtime in 'NexusSystem.exe','resources.pri','Microsoft.UI.Xaml.dll') {
             if (-not @($archive.Entries | Where-Object { $_.Name -eq $runtime }).Count) { throw "Self-contained runtime missing: $runtime" }
+        }
+        # WinUI's own indexes merged into the app's: without them it is a few KB and the app does not start.
+        if (@($archive.Entries | Where-Object { $_.FullName -eq 'resources.pri' })[0].Length -lt 1MB) { throw 'resources.pri lacks the WinUI resources.' }
+        # Native code: the .NET runtime beside it would only weigh.
+        foreach ($unused in 'coreclr.dll','hostfxr.dll','System.Private.CoreLib.dll','DirectML.dll','onnxruntime.dll') {
+            if (@($archive.Entries | Where-Object { $_.Name -eq $unused }).Count) { throw "The package carries a file the native app does not use: $unused" }
         }
     } finally { $archive.Dispose() }
     $result.Deployment = if ($signedPackage) { 'signed MSIX' } else { 'unsigned development layout' }

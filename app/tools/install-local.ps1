@@ -27,7 +27,7 @@ public static class NexusLocalNative {
 
 function Get-NexusLocalPayload([string]$Directory) {
     $root = [IO.Path]::GetFullPath($Directory).TrimEnd('\')
-    foreach ($name in 'NexusSystem.exe', 'NexusSystem.dll', 'Nexus.Core.dll', 'NexusSystem.pri', 'NexusSystem.deps.json', 'NexusSystem.runtimeconfig.json') {
+    foreach ($name in 'NexusSystem.exe', 'NexusSystem.pri', 'Microsoft.UI.Xaml.dll') {  # native code: no NexusSystem.dll
         if (-not (Test-Path -LiteralPath (Join-Path $root $name) -PathType Leaf)) { throw "Incomplete published app: missing $name" }
     }
     $files = @(Get-ChildItem -LiteralPath $root -Recurse -Force)
@@ -87,7 +87,7 @@ function Remove-NexusLocalStale {
             throw 'Local release cleanup refuses links or reparse points.'
         }
         if ($items.Count -gt 1) {
-            foreach ($name in 'NexusSystem.exe', 'NexusSystem.dll', 'Nexus.Core.dll', 'NexusSystem.pri', 'NexusSystem.deps.json', 'NexusSystem.runtimeconfig.json') {
+            foreach ($name in 'NexusSystem.exe', 'NexusSystem.pri') {  # in the managed copies (up to 1.0.32.0) and the native ones
                 if (-not (Test-Path -LiteralPath (Join-Path $resolved $name) -PathType Leaf)) {
                     Write-Verbose "Preserved incomplete or unknown local folder: $resolved"
                     return

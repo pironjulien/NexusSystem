@@ -16,7 +16,7 @@ param(
     [ValidateSet('x64', 'ARM64')]
     [string[]]$Platforms = @(),
     # Default: ~\.nexus\build\NexusSystem\store<version> (store1.0.17.0) with -Store, ~\.nexus\build\NexusSystem\msix without. Outside
-    # OneDrive (each Store build weighs ~600 MB) and outside %LOCALAPPDATA%: run from an MSIX app (Claude), writes there
+    # OneDrive (each Store build weighs hundreds of MB: the two newest are kept, the older ones go to the Recycle Bin) and outside %LOCALAPPDATA%: run from an MSIX app (Claude), writes there
     # go to the app's private LocalCache, where Chrome never sees them, and Partner Center received a 0-byte package.
     [string]$Out = ''
 )
@@ -59,13 +59,17 @@ try {
     [IO.File]::WriteAllText($manifest, $patched)
     # StoreUpload mode needs Visual Studio's MSBuild (its container task fails under the dotnet CLI): each .msix is
     # built in SideloadOnly mode, and the .msixupload contains the .msix, or the bundle of both, plus public symbols.
+    # The native ARM64 link needs Visual Studio 2026's C++ tools (x64 and ARM64): the 2022 linker stops on LNK1322
+    # (dotnet/runtime#133835).
+    # NexusBuildVariant: build folders of their own (Directory.Build.props). Shared with the unpackaged app, which
+    # capture.ps1 and run-on-profile.ps1 start, the two resource indexes overwrote each other and that app did not start.
     foreach ($platform in $Platforms) {
         $platformDir = Join-Path $outDir $platform
         Remove-Item -LiteralPath $platformDir -Recurse -Force -ErrorAction SilentlyContinue
         dotnet publish (Join-Path $root 'src\Nexus.App\Nexus.App.csproj') -c Release "-p:Platform=$platform" -r "win-$($platform.ToLowerInvariant())" `
             "-p:Version=$Version" -p:WindowsPackageType=MSIX -p:EnableMsixTooling=true -p:GenerateAppxPackageOnBuild=true `
             -p:AppxPackageSigningEnabled=false -p:UapAppxPackageBuildMode=SideloadOnly -p:AppxBundle=Never `
-            "-p:AppxPackageDir=$platformDir\" @symbolArguments --nologo -v q
+            "-p:AppxPackageDir=$platformDir\" -p:NexusBuildVariant=.package @symbolArguments --nologo -v q
         if ($LASTEXITCODE) { throw "dotnet publish failed ($platform)" }
         $packages += Get-ChildItem $platformDir -Recurse -Filter *.msix | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($Store) {
@@ -107,6 +111,16 @@ if ($Store) {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $symbols.FullName, $symbols.Name)
         }
     } finally { $zip.Dispose() }
+    # Fifteen Store builds held 10 GB on 2026-12-21: this one and the newest other one stay. Only the default folder's own
+    # store<version> builds, never -Out's.
+    if (-not $PSBoundParameters.ContainsKey('Out')) {
+        Add-Type -AssemblyName Microsoft.VisualBasic
+        Get-ChildItem (Split-Path $outDir.TrimEnd('\')) -Directory | Where-Object { $_.Name -match '^store\d+(\.\d+){3}$' -and $_.FullName -ne $outDir.TrimEnd('\') } |
+            Sort-Object { [version]($_.Name -replace '^store') } -Descending | Select-Object -Skip 1 | ForEach-Object {
+                [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($_.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin')
+                "$($_.Name): sent to the Recycle Bin"
+            }
+    }
 }
 Get-ChildItem $Out -Recurse -Include *.msix, *.msixbundle, *.msixupload, *.appxsym | Sort-Object LastWriteTime -Descending |
     ForEach-Object { '{0}  {1:N1} MB  SHA256 {2}' -f $_.FullName, ($_.Length / 1MB), (Get-FileHash $_.FullName).Hash }

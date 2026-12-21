@@ -7,13 +7,18 @@ installs the maintenance engine of that release (`MaintenanceSetup`), without Po
 
 ```powershell
 dotnet test --project tests/Nexus.Core.Tests                       # core
-dotnet build src/Nexus.App -c Release -p:Platform=x64 -r win-x64   # hub
+dotnet publish src/Nexus.App -c Release -p:Platform=x64 -r win-x64 # hub, native code (what capture.ps1 and the package run)
 pwsh -File tools/capture.ps1                                       # pictures, demo profile, foreground never taken
 pwsh -File tools/package.ps1                                       # test MSIX (identity NexusSystemTest)
 pwsh -File tools/package.ps1 -Store -IdentityName julienpiron.fr.NexusSystem -Publisher CN=C3E3A6F0-11D2-4EE1-B3F2-34EED4CAE7FA -PublisherDisplayName julienpiron.fr   # x64 + ARM64 bundle and public symbols, version from Directory.Build.props, output in ~\.nexus\build\NexusSystem\store<version>
 pwsh -File tools/wack.ps1 -Msix <the .msix>                        # Windows App Certification Kit (elevated)
 pwsh -File tools/release-notes.ps1 -Version <version> -Out <folder> # Store release notes alone (package.ps1 -Store runs it)
 ```
+
+The app is compiled ahead of time (Native AOT, as the maintenance engine) and references WinUI alone
+(`Microsoft.WindowsAppSDK.WinUI`), not the whole Windows App SDK with its AI, search and widget modules. Pages are built
+in C#; a type passed to WinUI must stay compatible with trimming (a warning fails the build). `package.ps1 -Store`
+keeps its own and the newest other `store<version>` folder and sends the older ones to the Recycle Bin.
 
 Store release notes: `package.ps1 -Store` writes `release-notes.en.txt` (the `[app <version>]` section of
 `../CHANGELOG.md`) and `release-notes.fr.txt` (the same section of `store/release-notes.fr.md`, its versioned
@@ -25,7 +30,8 @@ saves, and checks on the saved page that the field holds exactly that file's tex
 `tools/sandbox.ps1 -Msix <package.msix> -ExpectedSha256 <64-digit SHA256> -Version 1.0.7.0 -Certification` runs the
 given package in a fresh Windows Sandbox, with native activation, product names read from UI Automation, a screenshot,
 a clean close and the real Windows App Certification Kit. Omit `-Certification` for the native smoke alone. Windows
-Sandbox and WACK must already be installed; the Store build also needs Visual Studio's C++ symbol tools. Inputs and
+Sandbox and WACK must already be installed; the Store build also needs Visual
+Studio 2026's C++ build tools for x64 and ARM64 (native link and symbols; the 2022 linker fails on ARM64, LNK1322). Inputs and
 WACK are mapped read-only, networking and clipboard sharing are disabled, and only a unique report directory under
 `~\.nexus\build\NexusSystem` is writable. The guest shuts itself down; an existing Sandbox or host app is preserved.
 A failed activation records its HRESULT and Windows event logs instead of treating a launcher process as proof.
