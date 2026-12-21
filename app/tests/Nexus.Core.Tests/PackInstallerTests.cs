@@ -30,7 +30,7 @@ sealed class FakePack(UserFolders folders, CapturedOutput output) : PackServices
     public bool Git = true;
     public string? Codex = "signed-codex.exe";
     public string FailPlugin = "", OmitGuide = "", FailInstaller = "";
-    public int MaintenanceInstalls;
+    public int MaintenanceInstalls, KeypadExit;
     public List<string> Operations = [];
 
     public override IReadOnlyList<string> FindAiApps() => AiApps.FindKeys(Folders, _ => null);
@@ -73,6 +73,7 @@ sealed class FakePack(UserFolders folders, CapturedOutput output) : PackServices
         Assert.Equal("1", Environment.GetEnvironmentVariable("NEXUS_PACK"));
         Operations.Add($"runtime:{product.Key}|{targets}");
         if (FailInstaller == product.Key) return 1;
+        if (product.Key == "keypad") return KeypadExit;
         if (targets.Split(',').Contains("antigravity") && product.Antigravity.Count > 0)
         {
             var plugin = Path.Combine(Folders.AntigravityPlugins, product.Antigravity[0]);
@@ -230,6 +231,23 @@ public class PackInstallerTests
         Has(Run(all, only: ["keypad"]).Output, "NexusKeypad   needs Logi Options+", "Nothing to install with these options.");
         using var logi = new FakeProfile(".claude", @"AppData\Local\Logi\LogiPluginService");
         Has(Run(logi, only: ["keypad"]).Output, "NexusKeypad   for your Logi Options+");
+    }
+
+    // Exit code 3 of NexusKeypad's installer: installed, Logi Options+ awaits the user's approval. Told to "run the same
+    // command again", an AI reinstalled it and restarted the Logitech plugin service each time, for nothing.
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(3, 0, true)]
+    [InlineData(1, 1, false)]
+    public void KeypadAwaitingApprovalIsInstalledAndLeftToTheUser(int installer, int exit, bool approval)
+    {
+        using var profile = new FakeProfile(".claude", @"AppData\Local\Logi\LogiPluginService\Plugins\NexusKeypad");
+        var (code, output, pack) = Run(profile, only: ["keypad"], dryRun: false, setup: p => p.KeypadExit = installer);
+        Assert.Equal(exit, code);
+        Assert.Equal(installer == 1 ? 0 : 1, pack.MaintenanceInstalls);
+        if (approval) Has(output, "installed, to approve in Logi Options+", "Approuver et charger", "\"state\":\"pending\"");
+        else HasNot(output, "Approuver et charger");
+        if (exit == 0) HasNot(output, "failed"); else Has(output, "1 item(s) failed");
     }
 
     [Fact]

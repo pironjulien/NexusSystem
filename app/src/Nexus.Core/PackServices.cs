@@ -240,7 +240,8 @@ public partial class PackServices(UserFolders folders, IPackOutput output, bool 
             return 1;
         }
         return pack.Step($"{product.Name} {release.Tag}", () =>
-            RunVisible(WindowsPowerShell, ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", release.Path], cleanModulePath: true));
+            RunVisible(WindowsPowerShell, ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", release.Path], cleanModulePath: true),
+            accepted: product.Key == "keypad" ? MaintenanceServices.KeypadAwaitsApproval : 0);
     }
 
     /// <summary>

@@ -72,6 +72,11 @@ reload or connection. For NexusWindows, whose every conversation runs its own en
 receipt is the normal case after an update, not a fault: the product's row is **`installed-in-use`** (counted as up to
 date, exit code 0), and its message names each AI app and the version it keeps until that conversation restarts.
 `pending` stays for what is not known: an engine without a valid receipt, or a version newer than the installed one.
+NexusKeypad's row is `pending` while Logi Options+ keeps the installed version off (a plugin from outside its Marketplace
+awaits the user's approval; the message gives the steps) or runs without having loaded it: the plugin service's logs (`NexusKeypad.log`,
+`Disabled.log`), then the plugin's own record (`~\.nexus\status\keypad.json`) tell, the newest wins. Nothing is
+reinstalled or approved meanwhile. An absent Logi Options+ is not reported, a closed one only when its log shows it kept
+the installed version off.
 A new test client is useful for qualification, but does not prove that an existing AI session
 has switched versions. Similarly, an updated skill on disk does not prove it was reread by a conversation.
 

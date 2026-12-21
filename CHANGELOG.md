@@ -16,6 +16,13 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   beside its 1.20.2 plugin on 2026-12-21). The maintenance now reads the plugin files on disk at every run and updates a
   late one through its AI app; when the catalogue does not supply that version yet, the product says so ("pending")
   and the AI apps' commands wait for the catalogue to change.
+- NexusKeypad was reported up to date while Logi Options+ kept it off: Logi Options+ 3.10 loads a plugin from outside its
+  Marketplace only once the user approved it, and until then the keypad shows yellow triangles (1.12.1 and 1.12.2 on
+  2026-12-21). Its row now stays `pending` until Logi Options+ has loaded the installed version, with the steps to
+  approve it; nothing is reinstalled meanwhile, and NexusSystem never approves it itself. The installer's exit code 3
+  (installed, awaiting that approval) is no longer a failed update, nor a failed installation in `get-nexus.ps1`, which
+  lists the approval under "Left to you". An absent Logi Options+ is not reported, a closed one only when its log shows
+  it kept the installed version off.
 - This catalog pins nexus-relay 1.21.0, nexus-android 1.0.16, nexus-keypad 1.12.2 and nexus-free 1.7.0.
 
 ## [app 1.0.33.0] - 2026-12-22

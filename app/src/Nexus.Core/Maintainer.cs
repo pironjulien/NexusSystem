@@ -419,7 +419,8 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     }
                     simple.State = "success";
                     simple.Message = "Published version installed.";
-                    if (product.Key is not "keypad") services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
+                    if (product.Key == "keypad") CheckKeypadLoad(simple, installedOnly);
+                    else services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
                     // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
                     // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
                     var routes = found.Where(ai => ai is "claude-code" or "codex" && product.Targets.Contains(ai) && !skip.Contains(ai))
@@ -689,7 +690,9 @@ public sealed partial class Maintainer(MaintenanceServices services)
             Failed(null);  // stopped or not started: its partial output is indexed too
             throw;
         }
-        if (code != 0)
+        // NexusKeypad's installer (1.12.2) ends on 3 when its files are in place but Logi Options+ awaits the user's
+        // approval: installed, and CheckKeypadLoad says what is missing.
+        if (code != 0 && !(product.Key == "keypad" && code == MaintenanceServices.KeypadAwaitsApproval))
         {
             Failed(code);
             throw new InvalidOperationException($"The product update failed (installer exit code {code}). Installer output: {log}");
@@ -711,6 +714,29 @@ public sealed partial class Maintainer(MaintenanceServices services)
         {
             row.Log = log;
             state.Installers.Add(new InstallerRun(product.Key, exit, false, log));
+        }
+    }
+
+    /// <summary>
+    /// NexusKeypad is current only once Logi Options+ loaded it: until then its row stays pending, at every run, without
+    /// reinstalling anything (the versions are equal). Approving a plugin is the user's decision: said, never done here.
+    /// </summary>
+    void CheckKeypadLoad(MaintenanceRow row, string installed)
+    {
+        switch (services.KeypadLoad(installed))
+        {
+            case PluginLoad.Refused:
+                (row.State, row.ActivationPending) = ("pending", true);
+                row.Message = $"NexusKeypad {installed} is installed, but Logi Options+ keeps it off until the user approves it (it comes from outside the Logi Marketplace); " +
+                    $"the keypad shows yellow triangles meanwhile. {MaintenanceServices.KeypadApprovalSteps}";
+                break;
+            case PluginLoad.Unconfirmed:
+                (row.State, row.ActivationPending) = ("pending", true);
+                row.Message = $"NexusKeypad {installed} is installed, but Logi Options+ is running and has not loaded it. Open Logi Options+ > MX Keypad to see what it asks for, or restart it.";
+                break;
+            case PluginLoad.NotRunning:
+                row.Message += " Logi Options+ is not running or not installed: whether it loads this version is not known yet.";
+                break;
         }
     }
 

@@ -113,6 +113,15 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
 
     public override Task<int> RunInstallerAsync(string what, string file, IReadOnlyList<string> arguments, string log, string? targets, CancellationToken cancel)
     {
+        if (KeypadExit is { } exit)
+        {
+            Assert.Empty(arguments);
+            File.WriteAllText(log, "fixture keypad installer output\n");
+            Installs++;
+            Installed["keypad"] = Tags["NexusKeypad"][1..];
+            AfterKeypadInstall?.Invoke();
+            return Task.FromResult(exit);
+        }
         Assert.Equal("-UpdateOnly", string.Join(',', arguments));
         File.WriteAllText(log, "fixture installer output\nError: fixture cause\n");
         RunInstallerTargets.Add(targets ?? "");
@@ -122,6 +131,12 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         Installed["windows"] = "3.9.5";
         return Task.FromResult(0);
     }
+
+    /// <summary>NexusKeypad's installer: its exit code, and what Logi Options+ did meanwhile.</summary>
+    public int? KeypadExit;
+    public Action? AfterKeypadInstall;
+    public (bool Installed, bool Running) Logi = (true, true);
+    public override (bool Installed, bool Running) LogiPluginService() => Logi;
 
     public override Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, CancellationToken cancel)
     {
@@ -828,6 +843,113 @@ public class MaintainerTests
         services.Tags["NexusRelay"] = "v1.21.0";
         Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Equal(0, services.PluginRefresh);
+    }
+
+    const string LogiLogs = @"AppData\Local\Logi\LogiPluginService\Logs\plugin_logs\";
+
+    static void KeypadRecorded(FakeProfile profile, string version, DateTimeOffset at, string edition = "installed by get.ps1") => profile.Write(@".nexus\status\keypad.json",
+        JsonSerializer.Serialize(new { product = "keypad", version, state = "idle", checked_at = at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), message = edition }));
+
+    static string KeypadLogged(FakeProfile profile, bool loaded, string version, DateTimeOffset at)
+    {
+        var time = at.LocalDateTime.ToString("yyyy-MM-ddTHH-mm-ss-fff", System.Globalization.CultureInfo.InvariantCulture);
+        return profile.Write(LogiLogs + (loaded ? "NexusKeypad.log" : "Disabled.log"),
+            $"{time} |   2 | INFO  | Plugin 'NexusKeypad' enabled '{loaded}' version '{version}' loaded from 'C:\\Plugins\\NexusKeypad' in 255 ms\n{time} |   2 | INFO  | 0 event sources and 0 events added\n");
+    }
+
+    // 2026-12-21: NexusKeypad 1.12.1 then 1.12.2 were "installed" while Logi Options+ awaited the user's approval and the
+    // keypad showed only yellow triangles; the run after the installer's exit code 3 found equal versions: "success".
+    [Fact]
+    public async Task KeypadStaysPendingWithoutReinstallingUntilLogiLoadsIt()
+    {
+        using var profile = new FakeProfile();
+        var now = DateTimeOffset.UtcNow;
+        var services = new FakeServices(profile.Folders) { Found = [], KeypadExit = 3, Installed = new() { ["keypad"] = "1.12.1" } };
+        services.Tags["NexusKeypad"] = "v1.12.2";
+        KeypadLogged(profile, true, "1.12.1", now.AddHours(-2));
+        services.AfterKeypadInstall = () => KeypadLogged(profile, false, "1.12.2", now.AddMinutes(-5));
+        var maintainer = new Maintainer(services);
+        for (var run = 0; run < 3; run++)
+        {
+            Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+            var row = Row(profile);
+            Assert.Equal(("pending", true, "1.12.2"), (row.GetProperty("state").GetString(), row.GetProperty("activationPending").GetBoolean(), row.GetProperty("installedVersion").GetString()));
+            Assert.Contains("Approuver et charger", row.GetProperty("message").GetString());
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("log").ValueKind);
+            Assert.Equal("pending", Status(profile).GetProperty("state").GetString());
+            services.Logi = (true, run == 0);  // closing Logi Options+ does not approve anything
+        }
+        Assert.Equal(1, services.Installs);
+
+        // Approved: the service logs the load; Disabled.log keeps its older refusal.
+        KeypadLogged(profile, true, "1.12.2", now);
+        Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(("success", "Published version installed."), (Row(profile).GetProperty("state").GetString(), Row(profile).GetProperty("message").GetString()));
+        Assert.Equal(1, services.Installs);
+
+        // Any other exit code is still a failed update.
+        (services.KeypadExit, services.Tags["NexusKeypad"]) = (1, "v1.12.3");
+        Assert.Equal(1, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal("failed", Row(profile).GetProperty("state").GetString());
+    }
+
+    // Equal versions, nothing recorded: a running Logi Options+ should have loaded it; a closed or absent one is no fault.
+    [Theory]
+    [InlineData(true, true, 2, "pending", "is running and has not loaded it")]
+    [InlineData(true, false, 0, "success", "is not running or not installed")]
+    [InlineData(false, false, 0, "success", "is not running or not installed")]
+    public async Task KeypadWithoutAnyRecordIsReportedOnlyWhileLogiRuns(bool installed, bool running, int exit, string state, string message)
+    {
+        using var profile = new FakeProfile();
+        var services = new FakeServices(profile.Folders) { Found = [], Logi = (installed, running), Installed = new() { ["keypad"] = "1.12.2" } };
+        services.Tags["NexusKeypad"] = "v1.12.2";
+        Assert.Equal(exit, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var row = Row(profile);
+        Assert.Equal((state, state == "pending"), (row.GetProperty("state").GetString(), row.GetProperty("activationPending").GetBoolean()));
+        Assert.Contains(message, row.GetProperty("message").GetString());
+        Assert.Equal(0, services.Installs);
+    }
+
+    [Fact]
+    public void KeypadLoadFollowsTheNewestRecordOfTheInstalledVersion()
+    {
+        using var profile = new FakeProfile();
+        var now = DateTimeOffset.UtcNow.AddHours(-1);
+        var services = new FakeServices(profile.Folders);
+        PluginLoad Load(bool installed = true, bool running = true)
+        {
+            services.Logi = (installed, running);
+            return services.KeypadLoad("1.12.2");
+        }
+
+        profile.Write(@".nexus\status\keypad.json", "{ cut");
+        Assert.Equal((PluginLoad.Unconfirmed, PluginLoad.NotRunning), (Load(), Load(running: false)));
+        // Another version's load or refusal says nothing of this one, nor does a Marketplace edition's load of the same.
+        KeypadLogged(profile, true, "1.12.1", now);
+        var log = KeypadLogged(profile, false, "1.12.1", now);
+        KeypadRecorded(profile, "1.12.2", now, "updated by Logi Options+");
+        Assert.Equal((PluginLoad.Unconfirmed, PluginLoad.NotRunning), (Load(), Load(running: false)));
+        // Refused, the service still holding its log; what an uninstalled Logi Options+ left behind is not reported.
+        KeypadLogged(profile, false, "1.12.2", now);
+        KeypadRecorded(profile, "1.12.2", now.AddMinutes(1), "updated by Logi Options+");
+        using (new FileStream(log, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            Assert.Equal((PluginLoad.Refused, PluginLoad.Refused, PluginLoad.NotRunning), (Load(), Load(running: false), Load(false, false)));
+        // Loaded since: by the service's log, whatever another edition recorded, or by the plugin's own record.
+        KeypadLogged(profile, true, "1.12.2", now.AddMinutes(1));
+        Assert.Equal((PluginLoad.Loaded, PluginLoad.Loaded), (Load(), Load(running: false)));
+        File.Delete(Path.Combine(profile.Root, LogiLogs, "NexusKeypad.log"));
+        Assert.Equal(PluginLoad.Refused, Load());
+        KeypadRecorded(profile, "1.12.2", now.AddMinutes(1));
+        Assert.Equal(PluginLoad.Loaded, Load());
+        // Kept off again at a later start.
+        KeypadLogged(profile, true, "1.12.2", now.AddMinutes(1));
+        KeypadLogged(profile, false, "1.12.2", now.AddMinutes(2));
+        Assert.Equal(PluginLoad.Refused, Load());
+        // The time zone changed since the refusal: its local time now reads hours after the load that followed it.
+        File.Delete(Path.Combine(profile.Root, LogiLogs, "NexusKeypad.log"));
+        KeypadLogged(profile, false, "1.12.2", now.AddHours(6));
+        File.SetLastWriteTimeUtc(log, now.UtcDateTime);
+        Assert.Equal(PluginLoad.Loaded, Load());
     }
 
     // 2026-11-30: the receipt's only message was "UnauthorizedAccess_IODenied_NoPathName". A file that cannot be

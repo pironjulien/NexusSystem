@@ -292,6 +292,7 @@ public sealed class PackInstaller(PackServices services)
         }
 
         var results = new Dictionary<string, int>(); // "product|ai": exit code of the route that serves it
+        var keypadAwaits = false;
         int? gitCode = null;
         var codexPlugins = selected.Where(p => p.Plugin is not null && forAi.Contains("codex") && !kept.Contains($"{p.Key}|codex")).ToList();
         var work = Path.Combine(Path.GetTempPath(), $"nexus-pack-{Environment.ProcessId}");
@@ -339,7 +340,13 @@ public sealed class PackInstaller(PackServices services)
             }
             Environment.SetEnvironmentVariable("NEXUS_PACK_TARGETS", null);
             // 3. NexusKeypad: the full plugin for Logi Options+ (keys placed by a guide, below).
-            if (wants.Contains("keypad")) results["keypad|pc"] = services.RunProductInstaller(this, PackProduct.ByKey("keypad"), work);
+            if (wants.Contains("keypad"))
+            {
+                var code = services.RunProductInstaller(this, PackProduct.ByKey("keypad"), work);
+                // Installed: running it again would change nothing, only the user can approve it (said in "Left to you").
+                keypadAwaits = code == MaintenanceServices.KeypadAwaitsApproval;
+                results["keypad|pc"] = keypadAwaits ? 0 : code;
+            }
             foreach (var product in codexPlugins.Where(p => results[$"{p.Key}|codex"] == 0))
             {
                 var code = Step($"Codex: verify {product.Plugin} guide and single server", () =>
@@ -409,8 +416,10 @@ public sealed class PackInstaller(PackServices services)
                 var state = Check(product, ai);
                 var good = results.TryGetValue($"{product.Key}|{ai}", out var code) && code == 0 && state == "ok";
                 if (!good) failed++;
-                events.Add(Cell(good, good ? "ok" : state));
-                if (good) services.Output.Write($"{Ok} ok {label}".PadRight(width), PackColor.Green);
+                var awaits = good && ai == "pc" && keypadAwaits;
+                events.Add(Cell(good, awaits ? "pending" : good ? "ok" : state));
+                if (awaits) services.Output.Write("- installed, to approve in Logi Options+", PackColor.Yellow);
+                else if (good) services.Output.Write($"{Ok} ok {label}".PadRight(width), PackColor.Green);
                 else if (state == "invalid") services.Output.Write($"{No} invalid".PadRight(width), PackColor.Red);
                 else services.Output.Write($"{No} failed {label}".PadRight(width), PackColor.Red);
             }
@@ -440,6 +449,11 @@ public sealed class PackInstaller(PackServices services)
             Say($"  {++step}. Codex, once: Add a project, name \"NexusRelay\", folder {Path.Combine(Folders.Home, ".nexus", "relay", "codex-projet")}");
             Say("     (https://github.com/pironjulien/NexusRelay#quick-start)");
         }
+        if (keypadAwaits)
+        {
+            Say($"  {++step}. NexusKeypad: Logi Options+ loads it only once you approve it (yellow triangles until then).");
+            Say($"     {MaintenanceServices.KeypadApprovalSteps}");
+        }
         if (wants.Contains("keypad"))
         {
             Say($"  {++step}. MX Creative Keypad: in Logi Options+, place the NexusKeypad keys as the guide shows");
@@ -460,8 +474,9 @@ public sealed class PackInstaller(PackServices services)
 
     /// <summary>
     /// One step of the installation, announced, with its exit code kept: an exception is its message and exit code 1.
+    /// Another exit code than 0 that is no failure either: <paramref name="accepted"/>.
     /// </summary>
-    public int Step(string what, Func<int> action)
+    public int Step(string what, Func<int> action, int accepted = 0)
     {
         Say();
         Say($"== {what}", PackColor.Cyan);
@@ -473,7 +488,7 @@ public sealed class PackInstaller(PackServices services)
             Say(error.Message, PackColor.Red);
             code = 1;
         }
-        if (code != 0) Say($"{what} failed (exit code {code}).", PackColor.Red);
+        if (code != 0 && code != accepted) Say($"{what} failed (exit code {code}).", PackColor.Red);
         services.Event(new Dictionary<string, object?> { ["type"] = "step", ["name"] = what, ["state"] = "end", ["code"] = code });
         return code;
     }

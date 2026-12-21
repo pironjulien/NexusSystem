@@ -19,6 +19,11 @@ namespace Nexus.Core;
 public partial class MaintenanceServices(UserFolders folders)
 {
     public const string EngineName = "NexusMaintenance.exe";
+
+    /// <summary>NexusKeypad's installer (1.12.2): its files are in place, Logi Options+ awaits the user's approval.</summary>
+    public const int KeypadAwaitsApproval = 3;
+    public const string KeypadApprovalSteps = "In Logi Options+: MX Keypad > Customize keys > All actions > NexusKeypad > the button that approves and loads it " +
+        "(in French: Personnaliser les touches > Toutes les actions > NexusKeypad > Approuver et charger).";
     const string Owner = "pironjulien";
 
     public UserFolders Folders { get; } = folders;
@@ -427,6 +432,77 @@ public partial class MaintenanceServices(UserFolders folders)
     /// </summary>
     public virtual string? MissingEngine(MaintenanceProduct product) =>
         EnginePointer(product) is { } pointed && EngineFileVersion(pointed) is null ? pointed : null;
+
+    /// <summary>
+    /// Whether Logi Options+ really loaded this NexusKeypad version. Its files in place prove nothing: Logi Options+ 3.10
+    /// loads a plugin from outside its Marketplace only once the user approved it (2026-12-21: 1.12.1 and 1.12.2 both
+    /// "installed", the keypad showing only yellow triangles). The plugin service's own logs tell, the newest line wins:
+    /// NexusKeypad.log names a version it loaded, Disabled.log one it kept off. Without the loading line, the plugin's
+    /// record of its last load (~\.nexus\status\keypad.json) stands, only when this edition wrote it: the Marketplace
+    /// editions write the same file, with the same version numbers.
+    /// </summary>
+    public PluginLoad KeypadLoad(string version)
+    {
+        var (installed, running) = LogiPluginService();
+        if (!installed) return PluginLoad.NotRunning;  // what an uninstalled Logi Options+ left in the profile says nothing
+        var loaded = KeypadLogged("NexusKeypad.log", "True", version);
+        var refused = KeypadLogged("Disabled.log", "False", version);
+        if (loaded is { } on && (refused is not { } off || on.Line >= off.Line)) return PluginLoad.Loaded;
+        if (KeypadRecordedLoad(version) is { } recorded && (refused is not { } kept || recorded >= kept.At)) return PluginLoad.Loaded;
+        if (refused is not null) return PluginLoad.Refused;
+        return running ? PluginLoad.Unconfirmed : PluginLoad.NotRunning;
+    }
+
+    /// <summary>When NexusKeypad itself recorded a load of this version, or null.</summary>
+    DateTimeOffset? KeypadRecordedLoad(string version)
+    {
+        try
+        {
+            return JsonFiles.Read(Path.Combine(Folders.Nexus, "status", "keypad.json")) is { } record && record.Text("version") == version &&
+                record.Text("message") == "installed by get.ps1" &&
+                DateTimeOffset.TryParse(record.Text("checked_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }  // unreadable: no proof
+    }
+
+    /// <summary>Whether the Logitech plugin service (Logi Options+) is installed on this PC, and running.</summary>
+    public virtual (bool Installed, bool Running) LogiPluginService()
+    {
+        var processes = Process.GetProcessesByName("LogiPluginService");
+        foreach (var process in processes) process.Dispose();
+        var program = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Logi", "LogiPluginService", "LogiPluginService.exe");
+        return (processes.Length > 0 || File.Exists(program), processes.Length > 0);
+    }
+
+    /// <summary>
+    /// The last line of a plugin service log that says NexusKeypad was loaded ("True") or kept off ("False") in this
+    /// version, or null. Line: the service's local time, to compare its lines with each other. At: that moment, never
+    /// later than the log's last write (a time zone changed since would read a local time hours too late).
+    /// </summary>
+    (DateTime Line, DateTimeOffset At)? KeypadLogged(string log, string enabled, string version)
+    {
+        var path = Path.Combine(Folders.LocalAppData, "Logi", "LogiPluginService", "Logs", "plugin_logs", log);
+        try
+        {
+            // The service may still hold its log open.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            DateTime? last = null;
+            while (reader.ReadLine() is { } line)
+            {
+                if (KeypadLogLine().Match(line) is { Success: true } match && match.Groups[2].Value == enabled && match.Groups[3].Value == version &&
+                    DateTime.TryParseExact(match.Groups[1].Value, "yyyy-MM-dd'T'HH-mm-ss-fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
+                    last = at;
+            }
+            if (last is not { } found) return null;
+            var (moment, written) = (new DateTimeOffset(found), new DateTimeOffset(File.GetLastWriteTimeUtc(path)));
+            return (found, moment < written ? moment : written);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    [GeneratedRegex(@"^(\S+) .*Plugin 'NexusKeypad' enabled '(True|False)' version '([^']+)'")]
+    private static partial Regex KeypadLogLine();
 
     [GeneratedRegex("^[a-f0-9]{64}$")]
     private static partial Regex Hex64();

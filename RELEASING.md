@@ -96,7 +96,9 @@ returns at once while its `nextCheckAt` is ahead; from the Claude Store app, sta
 AppData, so `setup` misses the real AI app configs, as on 16/12/2026), then read
 `%USERPROFILE%\.nexus\status\nexussystem-update.json` and check that the product reached the new version (exit code
 0, row state `installed-in-use`: installed, conversations opened before keep their engine until they restart, each AI
-app and version named in its message; `pending`, exit code 2, only for an unattested engine). Between releases, changes are tested from the working folder.
+app and version named in its message; `pending`, exit code 2, only for an unattested engine, a plugin the catalogue does not
+supply yet, or NexusKeypad while Logi Options+ has not loaded the installed version: its approval is the user's, by the
+steps in the row's message). Between releases, changes are tested from the working folder.
 
 Claude Code and Codex read the catalog from `main`: no NexusSystem release is needed for a plugin or engine update.
 A NexusSystem release (`vX.Y.Z` here) is needed only when `get-nexus.ps1` or the maintenance engine

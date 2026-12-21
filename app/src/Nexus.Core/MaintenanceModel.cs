@@ -25,6 +25,18 @@ public sealed record MaintenanceProduct(Product Product, string Repository, IRea
         }).ToList();
 }
 
+/// <summary>What Logi Options+ did with the installed NexusKeypad version, by its own records.</summary>
+public enum PluginLoad
+{
+    Loaded,
+    /// <summary>Kept off by the plugin service: it awaits the user's approval, or was turned off.</summary>
+    Refused,
+    /// <summary>The plugin service runs, and nothing says it loaded this version.</summary>
+    Unconfirmed,
+    /// <summary>The plugin service is closed or not installed, and nothing says it refused this version.</summary>
+    NotRunning,
+}
+
 /// <summary>One AI app's route to a product, as maintenance observed it (written to the status file).</summary>
 public sealed class MaintenanceRoute
 {
