@@ -8,6 +8,13 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.27] - 2026-12-22
+
+### Changed
+- The maintenance engine checks the provenance of every release with Sigstore 1.2.0.
+- The end of the installation shows NexusRelay's Codex project as optional, as it has been since NexusRelay 1.22.0.
+- The shared promotion workflow publishes to the MCP registry with mcp-publisher 1.8.41.
+
 ### Fixed
 - `app/tools/sandbox.ps1` closes its Windows Sandbox window when the test is over, before the guest shuts down: each run
   left a "remote environment is shutting down" error open on the screen.
@@ -1914,7 +1921,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...HEAD
+[1.12.27]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...v1.12.27
 [app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/commit/494b53d16f03584c5cc22a2c6256c3f70c9ee32b
 [1.12.26]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...v1.12.26
 [1.12.25]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...v1.12.25
