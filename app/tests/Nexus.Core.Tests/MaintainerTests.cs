@@ -102,7 +102,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public byte[]? RealSuccessor;
     public Action<string>? AfterPlacement;
     public int RestoreBusy;
-    public override TimeSpan RestorePause => TimeSpan.Zero;
+    public override TimeSpan RestorePause => RealSuccessor is null ? TimeSpan.Zero : base.RestorePause;
     public override bool RestoreEngine(string sha256, string failedSha256)
     {
         Assert.Equal(EngineSha, failedSha256);
@@ -1135,6 +1135,65 @@ public class MaintainerTests
         Assert.Equal(("failed", "1.6.37"), (receipt.GetProperty("state").GetString(), receipt.GetProperty("refusedEngine").GetProperty("version").GetString()));
         Assert.Contains("Win32Exception", receipt.GetProperty("message").GetString());
         Assert.Contains("engine 1.6.36 was put back", receipt.GetProperty("message").GetString());
+    }
+
+    static readonly string[] EicarParts = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}", "$EICAR-STANDARD-", "ANTIVIRUS-TEST-", "FILE!$H+H*"];
+
+    // Microsoft Defender itself, with real-time protection on: the published engine is the harmless EICAR test file, which
+    // every antivirus takes as soon as it is written. On a disposable CI machine only (defender.yml sets the variable):
+    // on a real PC it would raise an alert. The text is assembled here, so no antivirus takes this source file.
+    // "late": the verdict comes once the file is in place, as for NexusRelay on 2026-11-30 (an exclusion lifted then).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DefenderTakingThePublishedEngineLeavesTheWorkingOne(bool late)
+    {
+        if (Environment.GetEnvironmentVariable("NEXUS_DEFENDER_TEST") != "1") Assert.Skip("Runs in defender.yml only, on a disposable machine with Defender's real-time protection on.");
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var engine = MaintenanceUpdates.ExecutablePath(profile.Folders);
+        var working = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "where.exe"));
+        Directory.CreateDirectory(Path.GetDirectoryName(engine)!);
+        File.WriteAllBytes(engine, working);
+        void Exclusion(string verb)
+        {
+            var (code, _, error) = MaintenanceServices.Run(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                ["-NoProfile", "-Command", $"$ErrorActionPreference = 'Stop'; {verb}-MpPreference -ExclusionPath '{profile.Root}'"]);
+            Assert.True(code == 0, error);
+        }
+        if (late) Exclusion("Add");
+        var eicar = System.Text.Encoding.ASCII.GetBytes(string.Concat(EicarParts));
+        var services = new FakeServices(profile.Folders)
+        {
+            Loaded = "3.9.5", OwnSha = MaintenanceServices.Sha256(engine), EngineTag = "v1.6.37", RealSuccessor = eicar,
+            EngineSha = Convert.ToHexStringLower(SHA256.HashData(eicar)),
+            AfterPlacement = path =>
+            {
+                if (late) Exclusion("Remove");
+                // Written and in place: the engine is started once Defender has blocked or removed it, a moment later.
+                for (var i = 0; i < 120; i++)
+                {
+                    try { File.ReadAllBytes(path); }
+                    catch (IOException) { return; }
+                    Thread.Sleep(500);
+                }
+                Assert.Fail("Defender left the EICAR test file alone for a minute: nothing would be proved.");
+            },
+        };
+        var code = await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken);
+        Assert.Equal(working, File.ReadAllBytes(engine));
+        var receipt = Status(profile);
+        TestContext.Current.TestOutputHelper?.WriteLine($"exit code {code}: {receipt.GetProperty("message").GetString()}");
+        Assert.Equal("1.6.37", receipt.GetProperty("refusedEngine").GetProperty("version").GetString());
+        // Taken before it was in place: the same run goes on with the products; taken in place: it says so and fails.
+        Assert.Equal(late ? 1 : 2, code);
+        if (late) Assert.Contains("engine 1.6.36 was put back", receipt.GetProperty("message").GetString());
+
+        // The next run maintains the products with the engine that works, and leaves that file alone.
+        EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+        var runs = services.EngineRuns;
+        Assert.Equal(2, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(runs, services.EngineRuns);
+        Assert.Equal("success", Row(profile).GetProperty("state").GetString());
     }
 
     [Fact]

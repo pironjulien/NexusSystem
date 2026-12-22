@@ -109,9 +109,9 @@ public partial class MaintenanceSetup(UserFolders folders)
             if (!MaintenanceServices.Sha256(temporary).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The engine copy differs from the checked file; nothing was replaced.");
             string? aside = null;
-            if (File.Exists(durable)) aside = SetAside(durable);
+            if (File.Exists(durable)) aside = SetAside(durable, source.Path);
             try { MoveIntoPlace(temporary, durable); }
-            catch when (aside is not null && !File.Exists(durable))
+            catch when (aside is { Length: > 0 } && !File.Exists(durable))
             {
                 File.Move(aside, durable); // restored: the task keeps its working engine
                 throw;
@@ -149,17 +149,30 @@ public partial class MaintenanceSetup(UserFolders folders)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    static string SetAside(string durable)
+    /// <summary>
+    /// Frees the durable path: its file is renamed aside. One that Windows does not let be renamed (Microsoft Defender
+    /// keeps an infected file in place, unreadable, until it has dealt with it) is deleted instead, and "" returned:
+    /// there is nothing to put back. <paramref name="kept"/>, the file being installed, is never the one replaced: when
+    /// the previous engine comes back it is that very copy, the last good one (2026-12-22, seen with Defender itself).
+    /// </summary>
+    static string SetAside(string durable, string kept)
     {
         var folder = Path.GetDirectoryName(durable)!;
         var previous = Path.Combine(folder, "NexusMaintenance.previous.exe");
+        if (Path.GetFullPath(kept).Equals(Path.GetFullPath(previous), StringComparison.OrdinalIgnoreCase))
+            previous = Path.Combine(folder, $"NexusMaintenance.previous-{Guid.NewGuid():N}.exe");
         try { File.Delete(previous); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // The previous engine still runs: this one steps aside under its own name.
             previous = Path.Combine(folder, $"NexusMaintenance.previous-{Guid.NewGuid():N}.exe");
         }
-        MaintenanceServices.Replace(durable, previous);
+        try { MaintenanceServices.Replace(durable, previous); }
+        catch (IOException)
+        {
+            File.Delete(durable);  // still refused: the caller tries again later, nothing was lost
+            return "";
+        }
         return previous;
     }
 

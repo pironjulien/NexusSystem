@@ -285,7 +285,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
 
     /// <summary>
     /// This engine back at the path the task starts, and what came of it. This process is the last one able to do it, so
-    /// it insists for a minute while an antivirus still holds the blocked file.
+    /// it insists for three minutes while an antivirus still holds the blocked file.
     /// </summary>
     async Task<string> PutBackAsync(string own, string failed, CancellationToken cancel)
     {
@@ -297,7 +297,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                if (attempt == 12) return $"engine {services.ManagerVersion} could not be put back ({MaintenanceServices.Describe(error)})";
+                if (attempt == 36) return $"engine {services.ManagerVersion} could not be put back ({MaintenanceServices.Describe(error)})";
                 await Task.Delay(services.RestorePause, cancel).ConfigureAwait(false);
             }
         }

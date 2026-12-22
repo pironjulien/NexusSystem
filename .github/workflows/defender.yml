@@ -1,11 +1,62 @@
 name: defender
 on:
+  push:
+    branches: [main, 'defender/**']
+    paths: ['app/src/Nexus.Core/Maintainer.cs', 'app/src/Nexus.Core/MaintenanceS*.cs', '.github/workflows/defender.yml']
   pull_request:
     paths: ['get-nexus.ps1', 'tests/defender_probe.ps1', '.github/workflows/defender.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  # Defender itself takes the published maintenance engine (the EICAR test file stands for it), as it is written, then once in place: the engine that works must
+  # stay in place and keep maintaining the products. Real-time protection is turned on for this disposable machine.
+  quarantine:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: The working engine survives a real quarantine
+        shell: powershell
+        env:
+          NEXUS_DEFENDER_TEST: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build app/tests/Nexus.Core.Tests/Nexus.Core.Tests.csproj
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The runner's image excludes its drives from Defender: those exclusions go, on this machine only.
+          $drives = @((Get-MpPreference).ExclusionPath | Where-Object { $_ })
+          if ($drives) { Remove-MpPreference -ExclusionPath $drives }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false
+          $deadline = (Get-Date).AddMinutes(2)
+          while (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) {
+            if ((Get-Date) -gt $deadline) { throw 'Defender real-time protection did not start: nothing was proved.' }
+            Start-Sleep -Seconds 3
+          }
+          # "Enabled" comes before the protection really watches files: a first test file must be blocked or taken.
+          $probe = Join-Path $env:TEMP 'defender-ready.txt'
+          $text = 'X5O!P%@AP[4\PZX54(P^)7CC)7}' + '$EICAR-STANDARD-' + 'ANTIVIRUS-TEST-' + 'FILE!$H+H*'
+          while ($true) {
+            try { [IO.File]::WriteAllText($probe, $text); Start-Sleep -Seconds 2; [void][IO.File]::ReadAllText($probe) } catch { break }
+            if ((Get-Date) -gt $deadline.AddMinutes(3)) { throw 'Defender never took the EICAR test file: nothing would be proved.' }
+          }
+          $since = Get-Date
+          dotnet test --project app/tests/Nexus.Core.Tests/Nexus.Core.Tests.csproj --no-build --filter-method '*DefenderTakingThePublishedEngineLeavesTheWorkingOne' --output Detailed
+          $code = $LASTEXITCODE
+          $found = @()
+          for ($i = 0; $i -lt 12 -and -not $found; $i++) {  # detections are recorded a moment after the event
+            Start-Sleep -Seconds 5
+            $found = @(Get-MpThreatDetection | Where-Object { "$($_.Resources)" -like '*nexus-core-*' })
+          }
+          "Defender detections: $($found.Count)"; $found | ForEach-Object { $_.Resources }
+          if (-not $found) { throw 'Defender detected nothing: the test proved nothing.' }
+          exit $code
+
   # Does Microsoft Defender block the one-line install the way a beginner starts it? Real-time protection on, each
   # way of starting in its own process, detections read back. Measurement only: it never fails the build.
   probe:

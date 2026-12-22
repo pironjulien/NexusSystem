@@ -265,6 +265,26 @@ public class MaintenanceSetupTests
         Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
     }
 
+    // Defender leaves an infected file at its path, neither readable nor movable, until it has dealt with it. Coming back
+    // then failed, and the failed attempt had already deleted the good copy it came from.
+    [Fact]
+    public void AFailedReturnNeverCostsTheLastGoodCopy()
+    {
+        using var profile = new FakeProfile();
+        var setup = new FakeSetup(profile.Folders);
+        var first = Fixture(profile, "engine 1");
+        setup.Install(first, null, start: false);
+        setup.Install(Fixture(profile, "engine 2"), null, start: false);
+        var failed = MaintenanceServices.Sha256(Engine(profile));
+        using (new FileStream(Engine(profile), FileMode.Open, FileAccess.Read, FileShare.None))  // held: unreadable, unmovable
+        {
+            for (var attempt = 0; attempt < 2; attempt++) Assert.ThrowsAny<IOException>(() => setup.RestoreEngine(Engine(profile), first.Sha256, failed));
+        }
+        Assert.True(setup.RestoreEngine(Engine(profile), first.Sha256, failed));
+        Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
+        Assert.Equal("engine 1", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Engine(profile))!, "NexusMaintenance.previous.exe")));
+    }
+
     [Fact]
     public void UpdateWhileTheEngineRunsSetsItAsideThenRemovesIt()
     {

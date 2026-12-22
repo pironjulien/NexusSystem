@@ -179,8 +179,8 @@
       "accent": "#f5a623",
       "page": "https://julienpiron.fr/nexusfree/",
       "about": {
-        "fr": "Élévation administrateur et exécution privilégiée SYSTEM sans blocage UAC pour la Trinité.",
-        "en": "Administrator elevation and SYSTEM privileged execution without UAC friction for the Trinity."
+        "fr": "Les commandes Administrateur et SYSTEM pour vos IA, sans invite UAC à chaque fois.",
+        "en": "Administrator and SYSTEM commands for your AI apps, without a UAC prompt each time."
       },
       "rights": {
         "can": [

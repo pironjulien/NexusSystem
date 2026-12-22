@@ -165,6 +165,7 @@ plugins by hand instead, Claude Code and Codex add a marketplace with Git: on a 
 /plugin install nexus-browser@nexus-plugins
 /plugin install nexus-relay@nexus-plugins
 /plugin install nexus-keypad@nexus-plugins
+/plugin install nexus-free@nexus-plugins
 ```
 
 Enabling the plugins by editing `settings.json` instead (`extraKnownMarketplaces` and `enabledPlugins`, user scope):
@@ -183,7 +184,8 @@ plugins from another catalog; it migrates only the official installers' direct d
 one) after the installed plugin and its guide have been verified. It never adds a second server beside a custom one.
 
 The same repository is a Codex plugin marketplace (`.agents/plugins/marketplace.json`): `nexus-windows`,
-`nexus-android`, `nexus-browser`, `nexus-relay` and `nexus-keypad`, the same native forms as for Claude Code (Codex
+`nexus-android`, `nexus-browser`, `nexus-relay`, `nexus-keypad` and `nexus-free` (administrator commands, only if you
+want them), the same native forms as for Claude Code (Codex
 reads no variable in a plugin's command, so `nexus-windows` starts the engine from its stable folder through
 `cmd.exe`). In the Codex app: **Settings > Plugins > Add > Add a marketplace**, source `pironjulien/NexusSystem`, then
 install the plugins; or from a terminal:
@@ -195,6 +197,7 @@ codex plugin add nexus-android@nexus-plugins
 codex plugin add nexus-browser@nexus-plugins
 codex plugin add nexus-relay@nexus-plugins
 codex plugin add nexus-keypad@nexus-plugins
+codex plugin add nexus-free@nexus-plugins      # optional: administrator and SYSTEM commands
 ```
 
 Antigravity's plugins are written by each product's own installer, in Antigravity's plugin folder.

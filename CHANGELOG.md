@@ -8,6 +8,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.24] - 2026-12-22
+
+### Fixed
+- A new maintenance engine taken by Microsoft Defender once in place: Defender keeps the file there, unreadable, until it
+  has dealt with it, and a failed attempt to put the previous engine back could delete the good copy it came from. That
+  copy is now never touched, a file that cannot be moved is deleted, and the attempts go on for three minutes instead
+  of one. Found, then checked on both moments of a quarantine, with Defender itself on a disposable machine
+  (`defender.yml`), at every change of this part.
+- NexusFree's sentence in the app no longer uses a private nickname, and the README names its plugin.
+
 ## [1.12.23] - 2026-12-22
 
 ### Fixed
@@ -1863,7 +1873,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...HEAD
+[1.12.24]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...v1.12.24
 [1.12.23]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...v1.12.23
 [app 1.0.35.0]: https://github.com/pironjulien/NexusSystem/commit/2c6248c582c0695aeee0f8996ef92497ae2de12b
 [app 1.0.34.0]: https://github.com/pironjulien/NexusSystem/commit/a6693d74b766995368ee040e0753521252e3219f
