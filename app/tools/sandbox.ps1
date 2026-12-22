@@ -38,6 +38,8 @@ $sandbox = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
 if (-not (Test-Path -LiteralPath $sandbox -PathType Leaf)) { throw 'Windows Sandbox is not available.' }
 $reportRoot = [IO.Path]::GetFullPath($Report)
 if (Test-Path -LiteralPath $reportRoot) { throw 'The report directory already exists; choose a new path.' }
+. (Join-Path $PSScriptRoot 'sandbox-reports.ps1')
+Limit-NexusSandboxReport (Join-Path $HOME '.nexus\build\NexusSystem')
 $inputDir = Join-Path $reportRoot 'input'
 $outputDir = Join-Path $reportRoot 'output'
 New-Item -ItemType Directory -Path $inputDir, $outputDir | Out-Null

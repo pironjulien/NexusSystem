@@ -11,6 +11,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 ### Fixed
 - `app/tools/sandbox.ps1` closes its Windows Sandbox window when the test is over, before the guest shuts down: each run
   left a "remote environment is shutting down" error open on the screen.
+- `app/tools/sandbox.ps1` keeps its three newest default reports and those of the last day; on a Nexus workstation the
+  older ones go to the Recycle Bin. Each held a copy of the package (over 100 MB) and none was ever removed.
 
 ## [app 1.0.36.0] - 2026-12-22
 

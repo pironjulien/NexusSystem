@@ -48,6 +48,9 @@ public class ScriptTests
     public void SandboxGoneStopsTheWait() => Run(PowerShell7, "app/tests/test_sandbox_watch.ps1");
 
     [Fact]
+    public void SandboxOldReportsGoToTheRecycleBin() => Run(PowerShell7, "app/tests/test_sandbox_reports.ps1");
+
+    [Fact]
     public void SandboxSmartAppControlStaysInTheGuest() => Run(PowerShell7, "app/tests/test_sandbox_policy.ps1");
 
     [Fact]
