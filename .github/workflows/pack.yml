@@ -32,15 +32,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue' # PowerShell 5.1 progress makes this large binary download very slow.
-          $toolDir = Join-Path $env:RUNNER_TEMP 'codex-0.165.0'
+          $toolDir = Join-Path $env:RUNNER_TEMP 'codex-0.179.0'
           New-Item -ItemType Directory -Force $toolDir | Out-Null
           $engine = Join-Path $toolDir 'codex.exe'
-          Invoke-WebRequest -UseBasicParsing 'https://github.com/openai/codex/releases/download/rust-v0.165.0/codex-x86_64-pc-windows-msvc.exe' -OutFile $engine
-          if ((Get-FileHash -LiteralPath $engine -Algorithm SHA256).Hash -ne 'D4B2E6A054EA1DFE53217F9D8942C5F8A9F4B76171A1E0BB76CED5759915300A') { throw 'Codex release SHA-256 mismatch' }
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-x86_64-pc-windows-msvc.exe' -OutFile $engine
+          if ((Get-FileHash -LiteralPath $engine -Algorithm SHA256).Hash -ne 'A6820F2E507DA17CA63F7D27B0AB1DAE8481895F99F8F3192924C6C0FDDD2213') { throw 'Codex release SHA-256 mismatch' }
           $signature = Get-AuthenticodeSignature -LiteralPath $engine
           if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or
               $signature.SignerCertificate.Subject -notmatch '(^|,\s*)(CN|O)="OpenAI OpCo, LLC"(?=,|$)') { throw 'Codex release lacks a valid OpenAI signature' }
-          if ((& $engine --version) -ne 'codex-cli 0.165.0' -or $LASTEXITCODE) { throw 'Unexpected Codex engine version' }
+          if ((& $engine --version) -ne 'codex-cli 0.179.0' -or $LASTEXITCODE) { throw 'Unexpected Codex engine version' }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $toolDir
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
