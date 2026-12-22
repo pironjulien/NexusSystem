@@ -11,6 +11,11 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 ### Fixed
 - The tests of `app/tools/install-local.ps1` no longer use the user's Recycle Bin: each run left about ten folders in it.
 
+## [app 1.0.37.0] - 2026-12-22
+
+### Changed
+- Installs the NexusSystem 1.12.27 maintenance engine, which checks where every release was built with Sigstore 1.2.0.
+
 ## [1.12.27] - 2026-12-22
 
 ### Changed
@@ -1925,6 +1930,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...HEAD
+[app 1.0.37.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [1.12.27]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...v1.12.27
 [app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/commit/494b53d16f03584c5cc22a2c6256c3f70c9ee32b
 [1.12.26]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...v1.12.26
