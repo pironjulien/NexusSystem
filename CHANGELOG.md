@@ -1908,7 +1908,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...HEAD
-[app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/commit/494b53d16f03584c5cc22a2c6256c3f70c9ee32b
 [1.12.26]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...v1.12.26
 [1.12.25]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...v1.12.25
 [1.12.24]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...v1.12.24
