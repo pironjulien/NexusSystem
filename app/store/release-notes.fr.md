@@ -6,6 +6,22 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.36.0] - 2026-12-22
+
+### Modifié
+- Le projet Codex de NexusRelay est un guide, plus une étape à faire (facultatif depuis NexusRelay 1.22.0).
+- Ce que NexusAndroid peut faire suit sa version 1.1.0 : les sites bancaires sont protégés comme les applis bancaires, et
+  une suppression définitive demande votre accord.
+- Installe le moteur de maintenance NexusSystem 1.12.26 : sa propre mise à jour résiste à une coupure de courant, à un
+  fichier tenu par un autre programme et à un antivirus, et une vérification ne télécharge plus tout le catalogue de
+  plugins de Codex (240 Mo).
+
+### Corrigé
+- Les mises à jour automatiques restées sans leur moteur (supprimé, ou remplacement interrompu) le retrouvent au
+  démarrage de l'appli, quels que soient les produits installés.
+- NexusBrowser s'affichait en attente, puis était réinstallé dans la même version, quand son pont était simplement arrêté
+  et Chrome fermé, comme après un redémarrage du PC.
+
 ## [app 1.0.35.0] - 2026-12-22
 
 ### Ajouté

@@ -8,10 +8,19 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.36.0] - 2026-12-22
+
 ### Changed
-- App, for its next version: the Codex project of NexusRelay is a guide, no longer something left to do (optional since
-  NexusRelay 1.22.0).
+- The Codex project of NexusRelay is a guide, no longer something left to do (optional since NexusRelay 1.22.0).
 - What NexusAndroid can do follows its 1.1.0: banking sites are protected like banking apps, and deleting for good asks.
+- Installs the NexusSystem 1.12.26 maintenance engine: its own update survives a power cut, a file held by another
+  program and an antivirus, and a check no longer downloads Codex's whole plugin catalogue (240 MB).
+
+### Fixed
+- The automatic updates left without their engine (removed, or a replacement cut short) get it back when the app starts,
+  whatever products are installed.
+- NexusBrowser was shown pending, then installed again at the same version, when its bridge was simply stopped and Chrome
+  closed, as after a restart of the PC.
 
 ## [1.12.26] - 2026-12-22
 
@@ -1899,6 +1908,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...HEAD
+[app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [1.12.26]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...v1.12.26
 [1.12.25]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...v1.12.25
 [1.12.24]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...v1.12.24
