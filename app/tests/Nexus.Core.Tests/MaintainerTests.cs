@@ -1160,8 +1160,27 @@ public class MaintainerTests
                 ["-NoProfile", "-Command", $"$ErrorActionPreference = 'Stop'; {verb}-MpPreference -ExclusionPath '{profile.Root}'"]);
             Assert.True(code == 0, error);
         }
-        if (late) Exclusion("Add");
         var eicar = System.Text.Encoding.ASCII.GetBytes(string.Concat(EicarParts));
+        if (late)
+        {
+            // An exclusion takes a moment to apply (2026-12-22: the file was still taken as it was written): it does once
+            // a test file stays readable in the profile.
+            Exclusion("Add");
+            var left = 0;
+            for (var i = 0; i < 60 && left < 4; i++)
+            {
+                var probe = Path.Combine(profile.Root, $"exclusion-{i}.txt");
+                try
+                {
+                    File.WriteAllBytes(probe, eicar);
+                    Thread.Sleep(500);
+                    File.ReadAllBytes(probe);
+                    left++;
+                }
+                catch (IOException) { left = 0; }
+            }
+            Assert.True(left == 4, "Defender never applied the exclusion: the late verdict could not be prepared.");
+        }
         var services = new FakeServices(profile.Folders)
         {
             Loaded = "3.9.5", OwnSha = MaintenanceServices.Sha256(engine), EngineTag = "v1.6.37", RealSuccessor = eicar,

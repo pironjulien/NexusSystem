@@ -2,7 +2,8 @@ name: defender
 on:
   push:
     branches: [main, 'defender/**']
-    paths: ['app/src/Nexus.Core/Maintainer.cs', 'app/src/Nexus.Core/MaintenanceS*.cs', '.github/workflows/defender.yml']
+    paths: ['app/src/Nexus.Core/Maintainer.cs', 'app/src/Nexus.Core/MaintenanceS*.cs',
+            'app/tests/Nexus.Core.Tests/MaintainerTests.cs', '.github/workflows/defender.yml']
   pull_request:
     paths: ['get-nexus.ps1', 'tests/defender_probe.ps1', '.github/workflows/defender.yml']
   workflow_dispatch:
