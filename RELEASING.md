@@ -55,6 +55,8 @@ English by default; French available when Windows is in French.
 Every push to `main` runs the product's `Release` workflow: tests, build, `SHA256SUMS.txt`, then NexusSystem's shared
 [`product-dev-release`](.github/workflows/product-dev-release.yml) attests the files (Sigstore build provenance) and
 publishes the pre-release `vX.Y.Z-dev.N`, a build record that nothing installs. `releases/latest` never points to it.
+Exception: NexusWpp (four-part Store version, no MCP server, no plugin in the catalogs) publishes its stable release
+directly from its own `release.yml`; see its `AGENTS.md`.
 
 ## 3. Stable, right after the build
 
@@ -105,7 +107,8 @@ A NexusSystem release (`vX.Y.Z` here) is needed only when `get-nexus.ps1` or the
 (`app/src/Nexus.Maintenance`, `Nexus.Core`) changes, or a shared product workflow (`product-dev-release.yml`,
 `product-promote.yml`: the products pin them by the release's commit SHA, then move to it in their `release.yml`,
 NexusWindows' `release-assets.yml`): raise the version, add its
-`CHANGELOG.md` section, merge, then push the tag `vX.Y.Z` alone (`git tag vX.Y.Z origin/main && git push origin vX.Y.Z`);
+`CHANGELOG.md` section, push `main`, wait for its checks, then push the tag `vX.Y.Z` alone
+(`git tag vX.Y.Z origin/main && git push origin vX.Y.Z`);
 the [`release`](.github/workflows/release.yml) workflow publishes it with its files. Before publishing anything it
 builds the engines, then runs the full installation on a clean Windows runner from the tagged commit with those very
 engines ([`pack`](.github/workflows/pack.yml): every product installed, every declared server reached, a second run
@@ -133,6 +136,7 @@ Store reviews never block local tests or the GitHub channels.
 |---|---|---|
 | MCP registry | MCP products | Automatic, at promotion (GitHub OIDC). |
 | Microsoft Store | NexusSystem app | Partner Center submission by the AI (see below); the submission API needs a Microsoft Entra app the user authorizes once. |
+| Microsoft Store | NexusWpp | The MSIX of its GitHub release, never a locally built one (see its `AGENTS.md`). |
 | Chrome Web Store | NexusBrowser extension | Sent by the AI when the user asks, never by GitHub: `scripts/publish-store.ps1` (NexusBrowser) sends the latest stable release's extension as the `cws-publisher` service account (gcloud token, no stored secret) and says when an earlier version is still in review. The developer dashboard, when a step has no API, through NexusWindows. |
 | Logitech Marketplace | NexusKeypad | Logitech's developer portal (no public API). |
 
@@ -143,7 +147,7 @@ redirects writes there into its private cache, and Partner Center received a 0-b
 `app/tools/sandbox.ps1 -Msix <package.msix> -ExpectedSha256 <SHA256> -Version <version> -Certification -TestSignInGuest`
 (native start and Windows App Certification Kit in a fresh Windows Sandbox; the Store package is unsigned, so it is
 test-signed inside the guest only, and the guest turns its own Smart App Control off for it, recorded in the report,
-the host's untouched) when the script exists, and submit only on a pass (see `app/README.md`).
+the host's untouched), and submit only on a pass (see `app/README.md`).
 
 Release notes: `package.ps1 -Store` writes `release-notes.en.txt` and `release-notes.fr.txt` next to the package
 (`app/tools/release-notes.ps1`: the version's `[app a.b.c.d]` section of `CHANGELOG.md` and of
@@ -160,9 +164,9 @@ step has no API; asking the user is the last resort.
 ## 5. Checks before saying "done"
 
 - Wait for CI with `gh run watch <run-id> --exit-status` (it blocks and fails on a red run), and read runs with gh's
-  own `--json … --jq`: `jq` is not installed on the workstations. `gh run list --commit` takes the full SHA; a short
+  own `--json … --jq`, never an external `jq` that a PC may lack. `gh run list --commit` takes the full SHA; a short
   SHA matches nothing. A waiting loop stops at its first command error instead of spinning on empty output (a CI wait
-  ran blind on 08/11/2026 for both reasons).
+  ran blind on 08/11/2026).
 - No waiting step for Microsoft Defender, before or after a release (the user's decision, 2026-12-01). If Defender
   quarantines an engine (2026-11-30: NexusRelay 1.18.1, `Trojan:Win32/Bearfoos.A!ml`, a cloud verdict minutes after
   installation), it shows in `Get-MpThreatDetection` and in the product's broken tools: fix it in the product (what
