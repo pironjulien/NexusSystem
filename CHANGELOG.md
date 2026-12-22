@@ -13,6 +13,18 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   NexusRelay 1.22.0).
 - What NexusAndroid can do follows its 1.1.0: banking sites are protected like banking apps, and deleting for good asks.
 
+## [1.12.25] - 2026-12-22
+
+### Fixed
+Rare endings of the maintenance engine's own update, found by going through each interruption and locked file:
+- A working engine that another program holds is never deleted: the update waits for its next run (1.12.24 could delete
+  it when it could not be renamed).
+- The new engine is written to the disk before it takes its place, so a power cut cannot leave a file full of zeros.
+- The previous engine, held for an instant when it must come back, is waited for instead of being declared lost, and a
+  program reading `maintenance.lock` at that moment is no longer taken for a running engine.
+- The app (its next version) installs the engine again when the task is there without it, whatever the products installed.
+- What killed runs left in the maintenance folder is removed by the next one.
+
 ## [1.12.24] - 2026-12-22
 
 ### Fixed
@@ -1878,7 +1890,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...HEAD
+[1.12.25]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...v1.12.25
 [1.12.24]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...v1.12.24
 [1.12.23]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...v1.12.23
 [app 1.0.35.0]: https://github.com/pironjulien/NexusSystem/commit/2c6248c582c0695aeee0f8996ef92497ae2de12b

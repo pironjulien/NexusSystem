@@ -20,9 +20,9 @@ public class MaintenanceBootstrapTests
     public void OnlyExistingEngineNeedsWorkerAndBootstrapStopsOnceInstalled()
     {
         using var profile = new FakeProfile();
-        Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders));
+        Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: false));
         profile.Write(@".claude\plugins\cache\nexus-plugins\nexus-browser\2.33.5\plugin.json", "{}");
-        Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders));
+        Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: false));
         var executable = ExistingBrowser(profile);
         Assert.True(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: false));
         File.Delete(executable);
@@ -45,6 +45,18 @@ public class MaintenanceBootstrapTests
         ExistingBrowser(profile);
         profile.Write(@".nexus\nexussystem.json", json);
         Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: false));
+    }
+
+    [Fact]
+    public void ATaskWithoutItsEngineIsRepairedWhateverTheProducts()
+    {
+        // A replacement cut short, or an engine removed: the task would start nothing for ever.
+        using var profile = new FakeProfile();
+        Assert.True(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: true));
+        profile.Write(@".nexus\nexussystem.json", """{"developmentCoordinator":"C:\\dev\\NexusMaintenance.exe"}""");
+        Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: true));
+        profile.Write(@".nexus\nexussystem.json", """{"autoUpdate":false}""");
+        Assert.False(MaintenanceSetup.NeedsBootstrap(profile.Folders, taskRegistered: true));
     }
 
     [Fact]
@@ -283,6 +295,50 @@ public class MaintenanceSetupTests
         Assert.True(setup.RestoreEngine(Engine(profile), first.Sha256, failed));
         Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
         Assert.Equal("engine 1", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Engine(profile))!, "NexusMaintenance.previous.exe")));
+    }
+
+    [Fact]
+    public void AGoodCopyHeldForAMomentIsWaitedForNotDeclaredLost()
+    {
+        using var profile = new FakeProfile();
+        var setup = new FakeSetup(profile.Folders);
+        var first = Fixture(profile, "engine 1");
+        setup.Install(first, null, start: false);
+        setup.Install(Fixture(profile, "engine 2"), null, start: false);
+        var failed = MaintenanceServices.Sha256(Engine(profile));
+        var aside = Path.Combine(Path.GetDirectoryName(Engine(profile))!, "NexusMaintenance.previous.exe");
+        using (new FileStream(aside, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<IOException>(() => setup.RestoreEngine(Engine(profile), first.Sha256, failed));  // tried again, not "no copy left"
+        Assert.True(setup.RestoreEngine(Engine(profile), first.Sha256, failed));
+        Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
+    }
+
+    [Fact]
+    public void AnUpdateNeverDeletesAWorkingEngineItCannotRename()
+    {
+        using var profile = new FakeProfile();
+        var setup = new FakeSetup(profile.Folders);
+        setup.Install(Fixture(profile, "engine 1"), null, start: false);
+        // Held by a backup that shares its reading only: the update waits for its next run.
+        var aside = Path.Combine(Path.GetDirectoryName(Engine(profile))!, "NexusMaintenance.previous.exe");
+        using (new FileStream(Engine(profile), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => setup.Install(Fixture(profile, "engine 2"), null, start: false));
+        Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
+        Assert.False(File.Exists(aside));
+        setup.Install(Fixture(profile, "engine 2"), null, start: false);
+        Assert.Equal("engine 2", File.ReadAllText(Engine(profile)));
+    }
+
+    [Fact]
+    public void AReadOnlyEngineIsReplacedByAWritableOne()
+    {
+        using var profile = new FakeProfile();
+        var setup = new FakeSetup(profile.Folders);
+        var source = Fixture(profile, "engine 1");
+        File.SetAttributes(source.Path, FileAttributes.ReadOnly);
+        try { setup.Install(source, null, start: false); }
+        finally { File.SetAttributes(source.Path, FileAttributes.Normal); }
+        Assert.False(File.GetAttributes(Engine(profile)).HasFlag(FileAttributes.ReadOnly));
     }
 
     [Fact]

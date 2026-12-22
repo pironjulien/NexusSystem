@@ -90,7 +90,11 @@ public partial class MaintenanceSetup(UserFolders folders)
     /// aside (NexusMaintenance.previous.exe, or a unique name while an older one still runs), never stopped; if the new
     /// file cannot take its place, the previous one is put back. Engines set aside are removed once nothing runs them.
     /// </summary>
-    public void InstallEngineFile(EngineFile source, string durable)
+    public void InstallEngineFile(EngineFile source, string durable) => InstallEngineFile(source, durable, returning: false);
+
+    /// <param name="returning">The file in place is the engine that did not run here: it may be deleted if Windows does
+    /// not let it be renamed. A working engine never is: held by another program, the update waits.</param>
+    void InstallEngineFile(EngineFile source, string durable, bool returning)
     {
         if (!MaintenanceServices.Sha256(source.Path).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for {Path.GetFileName(source.Path)}: it is not the published engine.");
@@ -105,11 +109,18 @@ public partial class MaintenanceSetup(UserFolders folders)
         var temporary = $"{durable}.{Environment.ProcessId}.tmp";
         try
         {
-            File.Copy(source.Path, temporary, overwrite: true);
+            // Written to the disk before the renames: Windows journals those, not the file's bytes, and a power cut could
+            // leave an engine full of zeros at the path the task starts. A new file, so no read-only attribute either.
+            using (var from = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            using (var to = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                from.CopyTo(to);
+                to.Flush(flushToDisk: true);
+            }
             if (!MaintenanceServices.Sha256(temporary).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The engine copy differs from the checked file; nothing was replaced.");
             string? aside = null;
-            if (File.Exists(durable)) aside = SetAside(durable, source.Path);
+            if (File.Exists(durable)) aside = SetAside(durable, source.Path, returning);
             try { MoveIntoPlace(temporary, durable); }
             catch when (aside is { Length: > 0 } && !File.Exists(durable))
             {
@@ -136,10 +147,22 @@ public partial class MaintenanceSetup(UserFolders folders)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* blocked: replaced below */ }
         var folder = Path.GetDirectoryName(durable)!;
         if (!Directory.Exists(folder)) return false;
-        var aside = Directory.EnumerateFiles(folder, "NexusMaintenance.previous*.exe").FirstOrDefault(file => Holds(file, sha256));
-        if (aside is null) return false;
-        InstallEngineFile(new EngineFile(aside, sha256), durable);
-        return true;
+        Exception? unread = null;
+        foreach (var aside in Directory.EnumerateFiles(folder, "NexusMaintenance.previous*.exe").ToList())
+        {
+            try
+            {
+                if (!MaintenanceServices.Sha256(aside).Equals(sha256, StringComparison.OrdinalIgnoreCase)) continue;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                unread = error;  // held for a moment (an antivirus reads what was just renamed): not "no copy left"
+                continue;
+            }
+            InstallEngineFile(new EngineFile(aside, sha256), durable, returning: true);
+            return true;
+        }
+        return unread is null ? false : throw new IOException($"An engine set aside cannot be read yet ({unread.Message}).", unread);
     }
 
     /// <summary>The file exists with these bytes; one that cannot be read (an antivirus blocks it) does not.</summary>
@@ -152,10 +175,10 @@ public partial class MaintenanceSetup(UserFolders folders)
     /// <summary>
     /// Frees the durable path: its file is renamed aside. One that Windows does not let be renamed (Microsoft Defender
     /// keeps an infected file in place, unreadable, until it has dealt with it) is deleted instead, and "" returned:
-    /// there is nothing to put back. <paramref name="kept"/>, the file being installed, is never the one replaced: when
+    /// there is nothing to put back; only when the previous engine comes back (<paramref name="returning"/>). <paramref name="kept"/>, the file being installed, is never the one replaced: when
     /// the previous engine comes back it is that very copy, the last good one (2026-12-22, seen with Defender itself).
     /// </summary>
-    static string SetAside(string durable, string kept)
+    static string SetAside(string durable, string kept, bool returning)
     {
         var folder = Path.GetDirectoryName(durable)!;
         var previous = Path.Combine(folder, "NexusMaintenance.previous.exe");
@@ -168,7 +191,7 @@ public partial class MaintenanceSetup(UserFolders folders)
             previous = Path.Combine(folder, $"NexusMaintenance.previous-{Guid.NewGuid():N}.exe");
         }
         try { MaintenanceServices.Replace(durable, previous); }
-        catch (IOException)
+        catch (IOException) when (returning)
         {
             File.Delete(durable);  // still refused: the caller tries again later, nothing was lost
             return "";
@@ -270,7 +293,9 @@ public partial class MaintenanceSetup(UserFolders folders)
     /// </summary>
     public static bool NeedsBootstrap(UserFolders folders, bool? taskRegistered = null)
     {
-        if (MaintenanceUpdates.IsInstalled(folders) && (taskRegistered ?? MaintenanceUpdates.IsRegistered())) return false;
+        var installed = MaintenanceUpdates.IsInstalled(folders);
+        var registered = taskRegistered ?? MaintenanceUpdates.IsRegistered();
+        if (installed && registered) return false;
         try
         {
             var choices = LocalSettings.FilePath(folders);
@@ -281,7 +306,11 @@ public partial class MaintenanceSetup(UserFolders folders)
                 if (settings.RootElement.ValueKind != JsonValueKind.Object) return false;
                 if (settings.RootElement.EnumerateObject().Any(property => property.Name.Equals("autoUpdate", StringComparison.OrdinalIgnoreCase)
                     && property.Value.ValueKind == JsonValueKind.False)) return false;
+                // The author's workstation: its task starts another engine, which is not this one missing.
+                if (registered && settings.RootElement.EnumerateObject().Any(property => property.Name.Equals("developmentCoordinator", StringComparison.OrdinalIgnoreCase))) return false;
             }
+            // A task without its engine (removed, or a replacement cut short): maintenance was there, whatever the products.
+            if (registered && !installed) return true;
             if (WindowsRuntime.ReadInstallation(folders) is not null) return true;
             var browser = Path.Combine(folders.LocalAppData, "NexusBrowser");
             using var installation = JsonDocument.Parse(File.ReadAllText(Path.Combine(browser, "current.json")));

@@ -110,6 +110,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     }.ToHistoryLine(null));
                     return result.Value;
                 }
+                RemoveLeftovers(root);
                 Directory.CreateDirectory(work);
                 // This run holds the lock, so a receipt still "checking" is a run stopped before its end (the task's
                 // time limit, a sign-out, a shutdown): said as such until this run's own outcome replaces it.
@@ -236,6 +237,29 @@ public sealed partial class Maintainer(MaintenanceServices services)
     }
 
     /// <summary>
+    /// What runs ended before their own cleaning left (killed, the PC shut down): their work folders and the engine copies
+    /// that never took their place. Their names carry a process id, so nothing else would ever remove them. Under the lock:
+    /// no other run is at work.
+    /// </summary>
+    static void RemoveLeftovers(string root)
+    {
+        foreach (var folder in Directory.EnumerateDirectories(root, "run-*").ToList())
+        {
+            try
+            {
+                if (!File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* held: next time */ }
+        }
+        foreach (var copy in Directory.EnumerateFiles(root, MaintenanceServices.EngineName + ".*.tmp").ToList())
+        {
+            // An installation (get-nexus.ps1, the app) copies without the lock: only one left for a day is an orphan.
+            try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(copy) > TimeSpan.FromDays(1)) File.Delete(copy); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* held: next time */ }
+        }
+    }
+
+    /// <summary>
     /// The published engine runs this cycle. One that Windows does not start (an antivirus blocked or removed it, as
     /// NexusRelay 1.18.1 on 2026-11-30) or that ends without one of the engine's exit codes (a crash) is replaced by
     /// this one again: otherwise the task would keep starting a dead file, and no later release could repair it.
@@ -255,9 +279,15 @@ public sealed partial class Maintainer(MaintenanceServices services)
             reason = MaintenanceServices.Describe(error);
         }
         // The lock first: a run that holds it is a live engine, installed meanwhile, and nothing is dead then.
-        FileStream gate;
-        try { gate = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        // Asked a few times: a backup or an antivirus reading that small file for an instant is not a live engine.
+        FileStream? gate = null;
+        for (var attempt = 1; gate is null && attempt <= 5; attempt++)
+        {
+            if (attempt > 1) await Task.Delay(services.RestorePause, cancel).ConfigureAwait(false);
+            try { gate = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* asked again, then a live engine */ }
+        }
+        if (gate is null)
         {
             services.Errors.Info($"Engine {services.ManagerVersion}: the published engine {successor.Version} did not run: {reason}; {LockHolder(lockPath)} is at work, nothing was replaced.");
             return 1;

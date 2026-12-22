@@ -90,6 +90,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override Task<int> RunEngineAsync(string engine, CancellationToken cancel)
     {
         EngineRuns++;
+        OnEngineRun?.Invoke();
         if (RealSuccessor is not null) return base.RunEngineAsync(engine, cancel);
         return EngineFailure is null ? Task.FromResult(EngineCode) : throw EngineFailure;
     }
@@ -102,7 +103,15 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public byte[]? RealSuccessor;
     public Action<string>? AfterPlacement;
     public int RestoreBusy;
-    public override TimeSpan RestorePause => RealSuccessor is null ? TimeSpan.Zero : base.RestorePause;
+    public Action? OnEngineRun, OnRestorePause;
+    public override TimeSpan RestorePause
+    {
+        get
+        {
+            OnRestorePause?.Invoke();
+            return RealSuccessor is null ? TimeSpan.Zero : base.RestorePause;
+        }
+    }
     public override bool RestoreEngine(string sha256, string failedSha256)
     {
         Assert.Equal(EngineSha, failedSha256);
@@ -1135,6 +1144,40 @@ public class MaintainerTests
         Assert.Equal(("failed", "1.6.37"), (receipt.GetProperty("state").GetString(), receipt.GetProperty("refusedEngine").GetProperty("version").GetString()));
         Assert.Contains("Win32Exception", receipt.GetProperty("message").GetString());
         Assert.Contains("engine 1.6.36 was put back", receipt.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ABackupReadingTheLockIsNotALiveEngine()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders)
+        {
+            Loaded = "3.9.5", EngineTag = "v1.6.37", EngineSha = new string('c', 64), EngineFailure = new System.ComponentModel.Win32Exception(225),
+        };
+        var gate = Path.Combine(MaintenanceUpdates.Root(profile.Folders), "maintenance.lock");
+        FileStream? backup = null;
+        // The lock is read by another program when the dead engine is found out, and let go at the second attempt.
+        services.OnEngineRun = () => backup = new FileStream(gate, FileMode.Open, FileAccess.Read, FileShare.Read);
+        services.OnRestorePause = () => backup?.Dispose();
+        Assert.Equal(1, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(services.OwnSha, Assert.Single(services.Restored));
+        Assert.Equal("1.6.37", Status(profile).GetProperty("refusedEngine").GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task WhatKilledRunsLeftIsRemovedByTheNextOne()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Loaded = "3.9.5" };
+        var orphan = profile.Write(@".nexus\nexussystem\maintenance\run-99999999\NexusSystem\get.ps1", "left by a killed run");
+        var old = profile.Write(@".nexus\nexussystem\maintenance\NexusMaintenance.exe.99999999.tmp", "left by a power cut");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+        var fresh = profile.Write(@".nexus\nexussystem\maintenance\NexusMaintenance.exe.99999998.tmp", "an installation at work");
+        var log = profile.Write(@".nexus\nexussystem\maintenance\logs\windows.log", "kept");
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Path.GetDirectoryName(orphan))));
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(fresh) && File.Exists(log));
     }
 
     static readonly string[] EicarParts = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}", "$EICAR-STANDARD-", "ANTIVIRUS-TEST-", "FILE!$H+H*"];
