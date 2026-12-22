@@ -66,15 +66,15 @@
           { "fr": "Copier des fichiers entre PC et téléphone, régler le Wi-Fi, le Bluetooth ou le volume", "en": "Copy files between PC and phone, change Wi-Fi, Bluetooth or volume" },
           { "fr": "Donner ce qu'il lit à votre appli IA, qui peut l'envoyer à son service en ligne", "en": "Give what it reads to your AI app, which may send it to its online service" },
           { "fr": "Démarrer avec votre session Windows, télécharger ses outils chez Google et GitHub", "en": "Start when you sign in to Windows, download its tools from Google and GitHub" },
-          { "fr": "Lire l'écran de vos applis bancaires et y naviguer si l'IA dit que vous êtes d'accord", "en": "Read the screen of your banking apps, and move around in them if the AI says you agree" },
-          { "fr": "Supprimer un message ou une photo par un bouton « Supprimer », sans vous demander", "en": "Delete a message or a photo with a plain \"Delete\" button, without asking you" }
+          { "fr": "Lire vos applis et sites bancaires, et y naviguer si l'IA dit que vous êtes d'accord", "en": "Read your banking apps and sites, and move around in them if the AI says you agree" },
+          { "fr": "Supprimer un message ou une photo sans vous demander, sauf si l'écran dit que c'est définitif", "en": "Delete a message or a photo without asking you, unless the screen says it is for good" }
         ],
         "asks": [
           { "fr": "Envoyer, appeler, payer, publier par un bouton reconnu ; c'est l'IA qui transmet votre oui", "en": "Send, call, pay or publish with a recognized button; the AI is what passes on your yes" },
           { "fr": "Installer un APK du PC, désinstaller, effacer les données ; c'est l'IA qui dit votre oui", "en": "Install an APK from the PC, uninstall, erase app data; the AI is what passes on your yes" }
         ],
         "never": [
-          { "fr": "Toucher un bouton d'argent ou d'envoi reconnu dans une appli bancaire qu'il connaît", "en": "Tap a recognized money or send button in a banking app it knows" },
+          { "fr": "Toucher un bouton d'argent ou d'envoi reconnu dans une appli ou un site bancaire qu'il connaît", "en": "Tap a recognized money or send button in a banking app or site it knows" },
           { "fr": "Taper au clavier dans un champ signalé comme mot de passe, ou le code de verrouillage", "en": "Type with the keyboard in a field marked as a password, or enter the lock screen code" }
         ]
       }

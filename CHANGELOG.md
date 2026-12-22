@@ -8,6 +8,11 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+- App, for its next version: the Codex project of NexusRelay is a guide, no longer something left to do (optional since
+  NexusRelay 1.22.0).
+- What NexusAndroid can do follows its 1.1.0: banking sites are protected like banking apps, and deleting for good asks.
+
 ## [1.12.24] - 2026-12-22
 
 ### Fixed

@@ -13,7 +13,7 @@ namespace Nexus.App.Pages;
 static class Steps
 {
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
-    static readonly string[] RelayCodexKeys = ["codex_workspace", "codex_project", "codex_project_id"];
+    static readonly string[] RelayCodexKeys = ["codex_workspace"];
 
     /// <summary>
     /// The steps of a product on this PC: to do (shown only while there is something left to do, checked on this PC),
@@ -37,10 +37,10 @@ static class Steps
             case "android":
                 yield return (Card(product, Text.Get("Phone"), Text.Get("PhoneSteps")), true);
                 break;
-            // The Codex project, only when Codex answers (Claude Code is the host) and no execution space is chosen yet.
+            // The Codex project is optional since NexusRelay 1.22.0 (it only groups the relay's chats): a guide, never "to do".
             case "relay" when ais.Contains(AiApp.ClaudeCode) && ais.Contains(AiApp.Codex) && !RelaySpaceChosen(folders):
                 yield return (Card(product, Text.Get("Relay.Step"), Text.Format("Relay.StepText", RelayProject(folders)),
-                    Action(Text.Get("CopyPath"), () => Copy(RelayProject(folders)))), false);
+                    Action(Text.Get("CopyPath"), () => Copy(RelayProject(folders)))), true);
                 break;
             // The keys only while they are not on the pad yet (an install placed them, or the user did).
             case "keypad" when Declarations.DeviceInstalled(product, folders) && !Declarations.KeypadKeysPlaced(folders):
@@ -51,7 +51,7 @@ static class Steps
 
     static string RelayProject(UserFolders folders) => Path.Combine(folders.Home, ".nexus", "relay", "codex-projet");
 
-    // Relay's explicit Codex execution space, complete as NexusRelay's CodexSpace requires (workspace, label, project id).
+    // Relay's explicit Codex execution space: its folder is enough (NexusRelay 1.22.0).
     static bool RelaySpaceChosen(UserFolders folders)
     {
         try
