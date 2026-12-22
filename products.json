@@ -160,7 +160,7 @@
           { "fr": "Faire travailler vos autres IA, sur leurs abonnements, sans vous demander", "en": "Put your other AI apps to work, on their own subscriptions, without asking you" },
           { "fr": "Donner une copie de vos fichiers à une autre IA, qui l'envoie à son service en ligne", "en": "Give a copy of your files to another AI, which sends it to its online service" },
           { "fr": "Garder messages et fichiers joints sur ce PC, non chiffrés, lisibles par vos IA", "en": "Keep messages and attached files on this PC, unencrypted, readable by your AI apps" },
-          { "fr": "Démarrer avec votre session, puis ouvrir Antigravity si un message l'attend", "en": "Start when you sign in, then open Antigravity if a message is waiting for it" },
+          { "fr": "Démarrer avec votre session, puis ouvrir Antigravity ou Claude si un message l'attend", "en": "Start when you sign in, then open Antigravity or Claude if a message is waiting for it" },
           { "fr": "Contacter GitHub chaque jour pour les mises à jour, sans envoyer vos messages", "en": "Contact GitHub every day about updates, without sending your messages" },
           { "fr": "Réveiller une IA qui modifie des fichiers ou lance des commandes, selon ses réglages", "en": "Wake an AI app that changes files or runs commands, depending on its own settings" }
         ],
