@@ -141,7 +141,8 @@ public class CatalogTests
             Assert.Null(hook["shell"]);
             Assert.True((bool?)hook["async"], $"{eventName}: the pad never slows Claude down");
             Assert.Equal("cmd.exe", (string?)hook["command"]);
-            Assert.Equal(["/d", "/c", "cd", "/d", "%LOCALAPPDATA%\\NexusKeypad\\hook", "2>nul", "&&", ".\\nexuskeypad-hook.exe", "claude", eventName, "||", "exit", "0"],
+            // /v:on and !LOCALAPPDATA!: a profile folder holding & or ^ is never read as cmd syntax (NexusKeypad 1.12.3).
+            Assert.Equal(["/d", "/v:on", "/c", "cd", "/d", "!LOCALAPPDATA!\\NexusKeypad\\hook", "2>nul", "&&", ".\\nexuskeypad-hook.exe", "claude", eventName, "||", "exit", "0"],
                 hook["args"]!.AsArray().Select(a => (string?)a));
         }
     }
