@@ -8,6 +8,9 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- The tests of `app/tools/install-local.ps1` no longer use the user's Recycle Bin: each run left about ten folders in it.
+
 ## [1.12.27] - 2026-12-22
 
 ### Changed

@@ -58,6 +58,16 @@ function Get-NexusLocalRunning([string]$Name = 'NexusSystem') {
     [pscustomobject]@{ Paths = $paths.ToArray(); Unknown = $unknown }
 }
 
+# Apart so that the test can put a stand-in here: its made-up folders never reach the user's Recycle Bin.
+function Send-NexusLocalRecycleBin([string]$Directory) {
+    if (-not [Environment]::UserInteractive) { throw 'Recycle Bin cleanup requires an interactive Windows user session.' }
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Directory,
+        [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+        [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin,
+        [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException)
+}
+
 # Earlier local copies go to the Recycle Bin once the new one is installed; a copy a running process still uses
 # is kept for the next installation. Unknown folders and incomplete payloads are preserved.
 function Remove-NexusLocalStale {
@@ -95,12 +105,7 @@ function Remove-NexusLocalStale {
             }
         }
         if ($PSCmdlet.ShouldProcess($resolved, 'Send earlier local NexusSystem copy to the Recycle Bin')) {
-            if (-not [Environment]::UserInteractive) { throw 'Recycle Bin cleanup requires an interactive Windows user session.' }
-            Add-Type -AssemblyName Microsoft.VisualBasic
-            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($resolved,
-                [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
-                [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin,
-                [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException)
+            Send-NexusLocalRecycleBin $resolved
             if (Test-Path -LiteralPath $resolved) { throw "Local release recycling was not confirmed: $resolved" }
             Write-Host "Recycled earlier local NexusSystem copy: $resolved"
         }

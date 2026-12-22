@@ -1,10 +1,18 @@
-# Payload and immutable-release guards only; no real shortcut, scheduled task, package or app launch.
+# Payload and immutable-release guards only; no real shortcut, scheduled task, package, app launch or Recycle Bin (each
+# run left about ten folders in the user's, 2026-12-22).
 $ErrorActionPreference = 'Stop'
-if (-not [Environment]::UserInteractive) { throw 'Recycle Bin fixtures require an interactive Windows user session.' }
 . (Join-Path $PSScriptRoot '..\tools\install-local.ps1')
+if ("${function:Send-NexusLocalRecycleBin}" -notmatch 'RecycleOption\]::SendToRecycleBin') { throw 'The installer no longer recycles its earlier copies.' }
+# Stand-in for the Recycle Bin: what the installer hands over goes to a folder of the fixture.
+$recycled = [Collections.Generic.List[string]]::new()
+function Send-NexusLocalRecycleBin([string]$Directory) {
+    $recycled.Add($Directory)
+    [IO.Directory]::Move($Directory, (Join-Path $bin $recycled.Count))
+}
 $temporary = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
 $fixture = Join-Path $temporary ('nexus-local-install-tests-' + [guid]::NewGuid().ToString('N'))
-[IO.Directory]::CreateDirectory($fixture) | Out-Null
+$bin = Join-Path $fixture 'bin'
+[IO.Directory]::CreateDirectory($bin) | Out-Null
 $checks = 0
 function Assert-LocalRefused([scriptblock]$Action, [string]$Reason) {
     try { & $Action | Out-Null } catch { if ($_.Exception.Message -notmatch $Reason) { throw }; return }
@@ -56,22 +64,21 @@ try {
     Set-Content -LiteralPath (Join-Path $unknown 'keep.txt') -Value 'preserve unknown content'
     Set-Content -LiteralPath (Join-Path $incomplete 'keep.txt') -Value 'preserve incomplete copy'
     Remove-NexusLocalStale $current @((Join-Path $busy 'NexusSystem.exe')) -WhatIf
-    if (-not (Test-Path -LiteralPath $stale) -or -not (Test-Path -LiteralPath $flat)) { throw 'WhatIf changed local copies.' }; $checks++
+    if (-not (Test-Path -LiteralPath $stale) -or -not (Test-Path -LiteralPath $flat) -or $recycled.Count) { throw 'WhatIf changed local copies.' }; $checks++
     Assert-LocalRefused { Remove-NexusLocalStale (Join-Path $fixture 'outside') } 'Unsafe local release'; $checks++
     $link = Join-Path $root 'NexusApps\local\1.0.7.0'
     New-Item -ItemType Junction -Path $link -Target $source | Out-Null
     Assert-LocalRefused { Remove-NexusLocalStale $current @((Join-Path $busy 'NexusSystem.exe')) -WhatIf } 'reparse points'; $checks++
-    # Recycling a junction removes the link, never its target; preserve the payload fixture for subsequent checks.
-    Add-Type -AssemblyName Microsoft.VisualBasic
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($link,
-        [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
-        [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin,
-        [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException)
+    # Removes the link, never its target: the payload fixture serves the next checks.
+    [IO.Directory]::Delete($link)
     if ((Test-Path -LiteralPath $link) -or -not (Test-Path -LiteralPath (Join-Path $source 'NexusSystem.exe'))) { throw 'Junction cleanup affected its target.' }; $checks++
     Remove-NexusLocalStale $current @((Join-Path $busy 'NexusSystem.exe'))
     $left = @(Get-ChildItem -LiteralPath (Join-Path $root 'NexusApps\local') -Directory -Recurse | ForEach-Object FullName)
     if (($left -notcontains $current) -or ($left -notcontains $busy) -or ($left -contains $stale) -or ($left -contains $native) -or
         ($left -like '*publish-*') -or ($left -like '*1.0.9.0*') -or ($left -like '*1.0.8.0*')) { throw "Stale local copies were not pruned as expected: $($left -join ', ')" }; $checks++
+    # Handed over whole, and nothing else: the two stale copies and the native one, then what they left empty.
+    foreach ($copy in $stale, $native, $flat) { if ($recycled -notcontains $copy) { throw "Not sent to the Recycle Bin: $copy" } }
+    if ($recycled | Where-Object { -not $_.StartsWith((Join-Path $root 'NexusApps\local\'), [StringComparison]::OrdinalIgnoreCase) }) { throw "Recycled outside the local copies: $($recycled -join ', ')" }; $checks++
     if ((Get-Content -LiteralPath (Join-Path $unknown 'keep.txt') -Raw).Trim() -ne 'preserve unknown content' -or
         (Get-Content -LiteralPath (Join-Path $incomplete 'keep.txt') -Raw).Trim() -ne 'preserve incomplete copy') { throw 'Unknown or incomplete content was removed.' }; $checks++
     Write-Host "Local installer: $checks guards passed (fixtures only)."
@@ -80,10 +87,6 @@ finally {
     $resolved = [IO.Path]::GetFullPath($fixture)
     if (-not $resolved.StartsWith($temporary, [StringComparison]::OrdinalIgnoreCase) -or
         [IO.Path]::GetFileName($resolved) -notlike 'nexus-local-install-tests-*') { throw 'Unsafe fixture cleanup refused.' }
-    Add-Type -AssemblyName Microsoft.VisualBasic
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($resolved,
-        [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
-        [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin,
-        [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException)
-    if (Test-Path -LiteralPath $resolved) { throw 'Fixture recycling was not confirmed.' }
+    # The test's own files, all made up above; a junction still there goes without its target.
+    [IO.Directory]::Delete($resolved, $true)
 }
