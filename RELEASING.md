@@ -137,7 +137,7 @@ Store reviews never block local tests or the GitHub channels.
 | MCP registry | MCP products | Automatic, at promotion (GitHub OIDC). |
 | Microsoft Store | NexusSystem app | Partner Center submission by the AI (see below); the submission API needs a Microsoft Entra app the user authorizes once. |
 | Microsoft Store | NexusWpp | The MSIX of its GitHub release, never a locally built one (see its `AGENTS.md`). |
-| Chrome Web Store | NexusBrowser extension | Sent by the AI when the user asks, never by GitHub: `scripts/publish-store.ps1` (NexusBrowser) sends the latest stable release's extension as the `cws-publisher` service account (gcloud token, no stored secret) and says when an earlier version is still in review. The developer dashboard, when a step has no API, through NexusWindows. |
+| Chrome Web Store | NexusBrowser extension | Sent by the AI after every stable NexusBrowser release, without asking, never by GitHub: once the last version of the working session is out, `scripts/publish-store.ps1 -Replace` (NexusBrowser) sends the latest stable release's extension as the `cws-publisher` service account (gcloud token, no stored secret). `-Replace` puts it in place of a version still in review; one submission per session, since each one restarts Google's review. The release is done only when the script says "submitted for review" or that the store already has this version. The developer dashboard, when a step has no API, through NexusWindows. |
 | Logitech Marketplace | NexusKeypad | Logitech's developer portal (no public API). |
 
 NexusSystem app package: build it from a clean, pushed commit (`git status` empty, `HEAD` on `origin/main`), never
