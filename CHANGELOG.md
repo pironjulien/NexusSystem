@@ -12,7 +12,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ### Changed
 - The Codex project of NexusRelay is a guide, no longer something left to do (optional since NexusRelay 1.22.0).
-- What NexusAndroid can do follows its 1.1.0: banking sites are protected like banking apps, and deleting for good asks.
+- What NexusAndroid can do follows its 1.1.0: banking sites are protected like banking apps, and a
+  deletion the screen says is for good asks.
 - Installs the NexusSystem 1.12.26 maintenance engine: its own update survives a power cut, a file held by another
   program and an antivirus, and a check no longer downloads Codex's whole plugin catalogue (240 MB).
 

@@ -11,7 +11,7 @@ ou dépasse 1 500 caractères.
 ### Modifié
 - Le projet Codex de NexusRelay est un guide, plus une étape à faire (facultatif depuis NexusRelay 1.22.0).
 - Ce que NexusAndroid peut faire suit sa version 1.1.0 : les sites bancaires sont protégés comme les applis bancaires, et
-  une suppression définitive demande votre accord.
+  une suppression que l'écran annonce comme définitive demande votre accord.
 - Installe le moteur de maintenance NexusSystem 1.12.26 : sa propre mise à jour résiste à une coupure de courant, à un
   fichier tenu par un autre programme et à un antivirus, et une vérification ne télécharge plus tout le catalogue de
   plugins de Codex (240 Mo).
