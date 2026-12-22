@@ -89,7 +89,7 @@ public static class Products
         "https://julienpiron.fr/nexusbrowser/", AllAi, Server: "nexus-browser", ClaudePlugin: "nexus-browser",
         AntigravityPlugin: "nexus-browser", JournalFolder: "browser");
 
-    // Sovereign elevation bridge and privileged SYSTEM execution without UAC friction for the Trinity.
+    // Sovereign elevation bridge and privileged SYSTEM execution without UAC friction for Claude Code, Codex and Antigravity.
     public static readonly Product Free = new("free", "NexusFree", "#f5a623", Availability.Ready,
         "https://julienpiron.fr/nexusfree/", AllAi, Server: "nexus-free", ClaudePlugin: "nexus-free",
         AntigravityPlugin: "nexus-free", JournalFolder: "free");

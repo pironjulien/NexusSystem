@@ -73,8 +73,9 @@ Read the `✓` / `✗` summary printed by `get-nexus.ps1`, then give the user **
 2. **If `android` (`NexusAndroid`) was installed:**
    - Tell the user: *"On your Android phone, enable **Developer options > USB debugging**, plug the phone into the PC with a USB data cable, and tap **Allow** on the phone screen."*
 3. **If `relay` (`NexusRelay`) was installed and both Claude Code and Codex are present:**
-   - Tell the user to add the `NexusRelay` project folder printed in the installer summary once inside the Codex app.
+   - Nothing is required. Optionally, the user can add the `NexusRelay` project folder printed in the installer summary once inside the Codex app, to see the relay's chats grouped there.
 4. **If `keypad` (`NexusKeypad`) was installed:**
-   - Tell the user: *"In **Logi Options+ > MX Creative Keypad**, drag the keys from the **Trinity** group onto the 9 keypad buttons."*
+   - First, if the summary says NexusKeypad is to approve in Logi Options+ (the keypad shows yellow triangles until then), tell the user: *"In **Logi Options+**, open **MX Keypad > Customize keys > All actions > NexusKeypad** and approve it."* Only the user can approve it.
+   - Then place the keys: tell the user to drag **Key 1** to **Key 18** of the **Trinity** group onto the keypad in Logi Options+, or, with the Logi Options+ window closed, run NexusKeypad's own `get.ps1`, downloaded and checked as in [its README](https://github.com/pironjulien/NexusKeypad#install), with `-KeysOnly`.
 5. **Restart the AI app:**
    - Remind the user to **quit and restart** their AI app completely so the newly registered MCP servers and skills are loaded in the next conversation.

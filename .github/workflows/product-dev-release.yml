@@ -1,7 +1,7 @@
 # Shared by the Nexus products (workflow_call): publish a tested build as a development pre-release.
 # The calling workflow tests and builds, then uploads its release files as the artifact `dist` (packages, get.ps1,
 # SHA256SUMS.txt). This attests their build provenance (Sigstore, keyless: `gh attestation verify <file> --repo
-# pironjulien/<Product>`; the bundle is attached as <Product>-X.Y.Z.intoto.jsonl) and publishes them as the pre-release
+# pironjulien/<Product> --signer-repo pironjulien/NexusSystem`; the bundle is attached as <Product>-X.Y.Z.intoto.jsonl) and publishes them as the pre-release
 # vX.Y.Z-dev.N at the built commit, a build record that nothing installs; releases/latest never
 # points to one. The five newest development builds are kept; a promoted build lives on in its stable release.
 name: product-dev-release

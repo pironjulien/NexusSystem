@@ -4,19 +4,18 @@ Champs de Partner Center (Store listings), en français puis en anglais : la fic
 jour à chaque soumission. Captures : `dist/captures/` (1920 × 1080), choix plus bas.
 
 ## Réglages hors fiche
-- **Nom réservé** : « NexusSystem », dans le Partner Center de Julien. À soumettre avant le 26/01/2027.
+- **Nom réservé** : « NexusSystem », dans le Partner Center de Julien.
   - Store ID : 9NSH2P3QLWT1, page https://apps.microsoft.com/detail/9NSH2P3QLWT1.
   - Identité du paquet : Name `julienpiron.fr.NexusSystem`, Publisher `CN=C3E3A6F0-11D2-4EE1-B3F2-34EED4CAE7FA`,
     PublisherDisplayName `julienpiron.fr`. PFN : `julienpiron.fr.NexusSystem_yq2nr3sn86fpg`.
   - Paquet : `tools/package.ps1 -Store -IdentityName julienpiron.fr.NexusSystem -Publisher CN=C3E3A6F0-…
-    -PublisherDisplayName julienpiron.fr -Version 1.0.0.0` (dossier par défaut `~\.nexus\build\NexusSystem\store<version>`). Le logo est celui du kit d'icônes Nexus : la puce cyan avec le π dans le médaillon du site.
+    -PublisherDisplayName julienpiron.fr -Version <version>` (dossier par défaut `~\.nexus\build\NexusSystem\store<version>`). Le logo est celui du kit d'icônes Nexus : la puce cyan avec le π dans le médaillon du site.
 - **Catégorie** : Productivité (secondaire : Outils de développement).
 - **Classification d'âge (IARC)** : pas de contenu généré ni d'échange entre utilisateurs, pas d'achat : 3+ attendu.
 - **Prix** : gratuit. Pas d'achats dans l'appli, pas de publicité.
 - **Marchés** : tous. Langues de la fiche : français (fr-FR) et anglais (en-US).
 - **Confidentialité** : https://julienpiron.fr/nexussystem/confidentialite/ (fr-FR) et
-  https://julienpiron.fr/en/nexussystem/confidentialite/ (en-US). Pages à déplacer par la session site (depuis /nexus/),
-  à publier au feu vert de la centrale.
+  https://julienpiron.fr/en/nexussystem/confidentialite/ (en-US).
 - **Site web** : https://julienpiron.fr/
 - **Support** : https://github.com/pironjulien/NexusSystem/issues
 - **Copyright** : © 2026 Julien Piron

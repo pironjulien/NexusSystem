@@ -39,7 +39,7 @@ and installer of the Nexus ecosystem: pick the products you want, à la carte.
 <tr>
 <td>🔒 <b>No account, no telemetry</b><br>The app only talks to GitHub, julienpiron.fr, the Microsoft Store, winget and 127.0.0.1.</td>
 <td>💸 <b>Free</b><br>No in-app purchase, no ads, MIT-licensed.</td>
-<td>⚡ <b>Native and light</b><br>Every product is a native Windows engine (x64 and ARM64): no Python, no uv, no administrator rights.</td>
+<td>⚡ <b>Native and light</b><br>Every product is a native Windows engine (x64 and ARM64): no Python, no uv, no administrator rights (except NexusFree, optional: one elevation at install).</td>
 </tr>
 </table>
 
@@ -49,7 +49,8 @@ and installer of the Nexus ecosystem: pick the products you want, à la carte.
 
 ## 🚀 Quick start
 
-Windows 10 or 11, no administrator rights, nothing to install first. Pick only the products you want (`windows`,
+Windows 10 or 11, no administrator rights (except NexusFree, optional: one elevation at install), nothing to install
+first. Pick only the products you want (`windows`,
 `browser`, `android`, `relay`, `keypad`) or install everything that fits your PC (Claude Code,
 Claude Desktop, Codex, Antigravity).
 
@@ -119,15 +120,18 @@ example `{"skip":["claude-desktop"]}`, are added to `-Skip` and respected by the
 NexusKeypad, for Logitech's MX Creative Keypad, is installed by [its own `get.ps1`](https://github.com/pironjulien/NexusKeypad)
 when Logi Options+ is there (also on the Logitech Marketplace, in review).
 
+NexusFree, for administrator commands, is optional: it is installed only when you name it (`-Only free`), by
+[its own `get.ps1`](https://github.com/pironjulien/NexusFree), with one elevation.
+
 It ends with a ✓ / ✗ summary per product and per AI app, then the steps only you can do: load the NexusBrowser
 extension in Chrome (the installer opens the page and tells you what to click), turn on USB debugging on your phone,
-add the relay's project in Codex once, place the keypad's keys, and restart your AI apps. A product that does not fit
+place the keypad's keys, and restart your AI apps (adding the relay's project in Codex is optional). A product that does not fit
 this PC (no Antigravity, no Logi Options+…) is shown, with why. Run the same line again to update or repair: every
 installer only does what is missing.
 
 > [!NOTE]
-> After installation, NexusSystem checks published updates in the background and retries deferred Windows and
-> Browser updates. Installation and activation are reported separately: a working AI connection keeps its state
+> After installation, NexusSystem checks published updates of the installed Nexus engines in the background and
+> retries deferred ones. Installation and activation are reported separately: a working AI connection keeps its state
 > until it can normally reload. See [Updates](UPDATES.md) for distribution, verification and the separate Chrome
 > Web Store update cycle.
 
@@ -144,6 +148,7 @@ native engine, installed by NexusSystem (the app or the line above) or by the pr
 | `nexus-browser` | Your real Chrome with your sessions, in background tabs: forms, network, dialogs, iframes, exports, downloads | the [NexusBrowser](https://github.com/pironjulien/NexusBrowser) daemon, `127.0.0.1:16182` |
 | `nexus-relay` | A direct line between Claude, Codex and Antigravity: topic rooms, reviews, delegated tasks | the [NexusRelay](https://github.com/pironjulien/NexusRelay) daemon, `127.0.0.1:16181` |
 | `nexus-keypad` | Live states for the Logitech MX Creative Keypad; for Claude, its exact usage and peers' reachability under the prompt | [NexusKeypad](https://github.com/pironjulien/NexusKeypad)'s native helper |
+| `nexus-free` | Administrator and `SYSTEM` commands without a UAC prompt each time (optional: installed only when named) | the [NexusFree](https://github.com/pironjulien/NexusFree) engine, `%USERPROFILE%\.nexus\nexus-free\NexusFree.exe` |
 
 The daemons accept only local connections carrying the access token their installer creates; the plugins read it from
 your user variable `NEXUS_MCP_TOKEN` and never contain it.

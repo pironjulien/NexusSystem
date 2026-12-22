@@ -443,10 +443,11 @@ public sealed class PackInstaller(PackServices services)
             Say("     Plug it in with a USB data cable and accept this PC on the phone; the first connection is guided by");
             Say("     https://github.com/pironjulien/NexusAndroid#quick-start");
         }
-        // The Codex project, only when Codex answers (Claude Code is the host); as the host, Codex needs none.
+        // The Codex project (optional: it groups the relay's chats), only when Codex answers (Claude Code is the host);
+        // as the host, Codex needs none.
         if (wants.Contains("relay") && targets.TryGetValue("relay", out var relay) && relay.Contains("codex") && relay.Contains("claude-code"))
         {
-            Say($"  {++step}. Codex, once: Add a project, name \"NexusRelay\", folder {Path.Combine(Folders.Home, ".nexus", "relay", "codex-projet")}");
+            Say($"  {++step}. Codex, optional: Add a project, name \"NexusRelay\", folder {Path.Combine(Folders.Home, ".nexus", "relay", "codex-projet")}");
             Say("     (https://github.com/pironjulien/NexusRelay#quick-start)");
         }
         if (keypadAwaits)
