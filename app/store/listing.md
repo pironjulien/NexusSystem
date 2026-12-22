@@ -145,7 +145,7 @@ How it stays inside the MSIX model, stated plainly:
 - The app ships no script. It starts only these programs, each on a click of the user: NexusBrowser's own
   Chrome-extension guide (guide-extension.ps1, installed by NexusBrowser, run with Windows PowerShell), winget to
   update a Store product to the Store's current package or to install Git when the plugin catalog needs it, and
-  NexusSystem's maintenance task. Once, when an older installation lacks it, it installs NexusSystem's own maintenance engine
+  NexusSystem's maintenance task. When an older installation lacks it, or when its task is there without its engine, it installs NexusSystem's own maintenance engine
   (NexusMaintenance.exe of the app's catalog release, checked against that release's SHA-256 list) under
   %USERPROFILE%\.nexus and registers its per-user task through the Task Scheduler API; updates are then requested from
   that existing task (schtasks /Run) or from a product's own local interface (127.0.0.1). The app shows the state the products report.

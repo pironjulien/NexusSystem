@@ -42,7 +42,8 @@ a day later (`refusedEngine` in the receipt). Installations made by an earlier
 release keep their PowerShell worker until its next update hands over to the engine.
 
 For an existing Store hub upgraded to the new app, the first launch establishes this same task when NexusWindows
-or NexusBrowser is already installed. It does not reinstall products. An explicit `autoUpdate: false` in
+or NexusBrowser is already installed. When the task is there but its engine file is missing, the app installs that engine again,
+whatever the products. It does not reinstall products. An explicit `autoUpdate: false` in
 `~\.nexus\nexussystem.json`, or a disabled maintenance task, remains respected.
 
 Maintenance updates existing supported installations and their selected integrations. A disabled integration,

@@ -52,6 +52,9 @@ public partial class MaintenanceSetup(UserFolders folders)
     /// <summary>The last step of a replacement: the checked copy takes the engine's path.</summary>
     protected virtual void MoveIntoPlace(string temporary, string destination) => MaintenanceServices.Replace(temporary, destination);
 
+    /// <summary>The step before it: the engine in place is renamed out of the way.</summary>
+    protected virtual void MoveAside(string durable, string previous) => MaintenanceServices.Replace(durable, previous);
+
     /// <summary>
     /// The engine the task starts; null when automatic updates are turned off in nexussystem.json. On the author's
     /// workstation, developmentCoordinator names an engine built from the repository (app/tools/maintenance-dev.ps1):
@@ -93,7 +96,7 @@ public partial class MaintenanceSetup(UserFolders folders)
     public void InstallEngineFile(EngineFile source, string durable) => InstallEngineFile(source, durable, returning: false);
 
     /// <param name="returning">The file in place is the engine that did not run here: it may be deleted if Windows does
-    /// not let it be renamed. A working engine never is: held by another program, the update waits.</param>
+    /// not let it be renamed. A working engine never is: held by another program, it stays and the update is tried again a day later.</param>
     void InstallEngineFile(EngineFile source, string durable, bool returning)
     {
         if (!MaintenanceServices.Sha256(source.Path).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -175,10 +178,11 @@ public partial class MaintenanceSetup(UserFolders folders)
     /// <summary>
     /// Frees the durable path: its file is renamed aside. One that Windows does not let be renamed (Microsoft Defender
     /// keeps an infected file in place, unreadable, until it has dealt with it) is deleted instead, and "" returned:
-    /// there is nothing to put back; only when the previous engine comes back (<paramref name="returning"/>). <paramref name="kept"/>, the file being installed, is never the one replaced: when
-    /// the previous engine comes back it is that very copy, the last good one (2026-12-22, seen with Defender itself).
+    /// there is nothing to put back; only when the previous engine comes back (<paramref name="returning"/>).
+    /// <paramref name="kept"/>, the file being installed, is never the one replaced: when the previous engine comes back
+    /// it is that very copy, the last good one (2026-12-22, seen with Defender itself).
     /// </summary>
-    static string SetAside(string durable, string kept, bool returning)
+    string SetAside(string durable, string kept, bool returning)
     {
         var folder = Path.GetDirectoryName(durable)!;
         var previous = Path.Combine(folder, "NexusMaintenance.previous.exe");
@@ -190,7 +194,7 @@ public partial class MaintenanceSetup(UserFolders folders)
             // The previous engine still runs: this one steps aside under its own name.
             previous = Path.Combine(folder, $"NexusMaintenance.previous-{Guid.NewGuid():N}.exe");
         }
-        try { MaintenanceServices.Replace(durable, previous); }
+        try { MoveAside(durable, previous); }
         catch (IOException) when (returning)
         {
             File.Delete(durable);  // still refused: the caller tries again later, nothing was lost
@@ -288,8 +292,9 @@ public partial class MaintenanceSetup(UserFolders folders)
     }
 
     /// <summary>
-    /// An existing Store installation may predate the maintenance task: existing engines need it once. Reading the
-    /// installation files only selects the bootstrap; it never reports a running connection or executes those engines.
+    /// An existing Store installation may predate the maintenance task: existing engines need it once. A
+    /// task whose engine is missing needs it again, whatever the products. Reading the installation files only selects
+    /// the bootstrap; it never reports a running connection or executes those engines.
     /// </summary>
     public static bool NeedsBootstrap(UserFolders folders, bool? taskRegistered = null)
     {
@@ -357,7 +362,7 @@ public partial class MaintenanceSetup(UserFolders folders)
         return new EngineFile(file, expected);
     }
 
-    /// <summary>The app's start: an existing installation without the maintenance task gets it, from this build's release.</summary>
+    /// <summary>The app's start: an existing installation without the maintenance task, or without its engine, gets it from this build's release.</summary>
     public async Task<int> BootstrapAsync(CancellationToken cancel = default)
     {
         if (!NeedsBootstrap(Folders)) return 0;

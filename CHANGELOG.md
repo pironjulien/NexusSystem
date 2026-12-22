@@ -17,13 +17,13 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ### Fixed
 Rare endings of the maintenance engine's own update, found by going through each interruption and locked file:
-- A working engine that another program holds is never deleted: the update waits for its next run (1.12.24 could delete
-  it when it could not be renamed).
+- A working engine that another program holds is never deleted: the update is tried again a day later (1.12.24 could
+  delete it when it could not be renamed).
 - The new engine is written to the disk before it takes its place, so a power cut cannot leave a file full of zeros.
 - The previous engine, held for an instant when it must come back, is waited for instead of being declared lost, and a
   program reading `maintenance.lock` at that moment is no longer taken for a running engine.
 - The app (its next version) installs the engine again when the task is there without it, whatever the products installed.
-- What killed runs left in the maintenance folder is removed by the next one.
+- What killed runs left in the maintenance folder is removed by a later one (an engine copy once it is a day old).
 
 ## [1.12.24] - 2026-12-22
 

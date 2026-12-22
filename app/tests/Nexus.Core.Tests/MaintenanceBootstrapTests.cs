@@ -78,7 +78,7 @@ sealed class FakeSetup(UserFolders folders) : MaintenanceSetup(folders)
     public ScheduledTaskState? Task;
     public string? Xml;
     public int Registrations, Starts, Moves;
-    public bool FailMove;
+    public bool FailMove, FailMoveAside;
     public List<(string Path, string Arguments, int RegisteredBefore)> Runs = [];
 
     public override ScheduledTaskState? ReadTask() => Task;
@@ -103,6 +103,12 @@ sealed class FakeSetup(UserFolders folders) : MaintenanceSetup(folders)
         Moves++;
         if (FailMove) throw new IOException("fixture: the new engine could not take its place");
         base.MoveIntoPlace(temporary, destination);
+    }
+
+    protected override void MoveAside(string durable, string previous)
+    {
+        if (FailMoveAside) throw new IOException("fixture: the engine in place could not be renamed");
+        base.MoveAside(durable, previous);
     }
 }
 
@@ -319,12 +325,13 @@ public class MaintenanceSetupTests
         using var profile = new FakeProfile();
         var setup = new FakeSetup(profile.Folders);
         setup.Install(Fixture(profile, "engine 1"), null, start: false);
-        // Held by a backup that shares its reading only: the update waits for its next run.
+        // The rename is refused while a deletion would pass: a program let the file go between the two.
+        setup.FailMoveAside = true;
         var aside = Path.Combine(Path.GetDirectoryName(Engine(profile))!, "NexusMaintenance.previous.exe");
-        using (new FileStream(Engine(profile), FileMode.Open, FileAccess.Read, FileShare.Read))
-            Assert.ThrowsAny<IOException>(() => setup.Install(Fixture(profile, "engine 2"), null, start: false));
+        Assert.Throws<IOException>(() => setup.Install(Fixture(profile, "engine 2"), null, start: false));
         Assert.Equal("engine 1", File.ReadAllText(Engine(profile)));
         Assert.False(File.Exists(aside));
+        setup.FailMoveAside = false;
         setup.Install(Fixture(profile, "engine 2"), null, start: false);
         Assert.Equal("engine 2", File.ReadAllText(Engine(profile)));
     }
