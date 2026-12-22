@@ -84,6 +84,7 @@ $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 . (Join-Path $PSScriptRoot 'sandbox-watch.ps1')
 $watch = Get-NexusSandboxWatch (Get-Date)
 $nextWatch = Get-Date
+$stop = $null
 try {
     while (-not (Test-Path -LiteralPath $resultPath)) {
         if ((Get-Date) -gt $deadline) { throw "Sandbox timed out. Its isolated session and partial report were preserved: $reportRoot" }
@@ -108,6 +109,12 @@ try {
     Write-Host "Sandbox PASS: native smoke=$($result.NativeSmoke); certification=$($result.Certification). Report: $reportRoot"
     $result
 } finally {
+    # Finished or gone: close its window before the guest shuts down (sandbox-guest.ps1 leaves 10 s), after the guest's
+    # last log line. A timed-out Sandbox stays open, to be looked at.
+    if ($stop -or (Test-Path -LiteralPath $resultPath)) {
+        Start-Sleep -Seconds 2
+        Close-NexusSandboxClient $configurationPath
+    }
     $hostAfter = @(Get-AppxPackage -Name $identity.Name | ForEach-Object { $_.PackageFullName })
     if ([string]$hostBefore -ne [string]$hostAfter) { throw 'The host package list changed during the test; no host cleanup was attempted.' }
     if ([string]$hostSmartAppControl -ne [string](Get-NexusSmartAppControlState)) { throw 'The host Smart App Control state changed during the test.' }

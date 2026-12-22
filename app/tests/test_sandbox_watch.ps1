@@ -36,4 +36,17 @@ try {
     Set-Content -LiteralPath $fake -Value '@exit /b 1' -Encoding ascii
     Assert-Watch (Test-NexusSandboxRunning $fake) 'A failed list must count as running.'
 } finally { Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue }
-'OK sandbox watch: never started, gone before logon, gone during work, grace, unreadable list'
+
+# The window closed at the end is this run's client only (2026-12-22: each run left an error window on the screen).
+$wsb = 'C:\reports\sandbox-1\run.wsb'
+$processes = @(
+    [pscustomobject]@{ Name = 'WindowsSandboxRemoteSession.exe'; ProcessId = 1; CommandLine = '"C:\x\WindowsSandboxRemoteSession.exe" "c:\Reports\sandbox-1\run.wsb"' }
+    [pscustomobject]@{ Name = 'WindowsSandboxRemoteSession.exe'; ProcessId = 2; CommandLine = '"C:\x\WindowsSandboxRemoteSession.exe" "C:\reports\sandbox-2\run.wsb"' }
+    [pscustomobject]@{ Name = 'WindowsSandboxRemoteSession.exe'; ProcessId = 3; CommandLine = $null }
+    [pscustomobject]@{ Name = 'WindowsSandboxServer.exe'; ProcessId = 4; CommandLine = "`"C:\x\WindowsSandboxServer.exe`" `"$wsb`"" }
+)
+Assert-Watch ((@(Select-NexusSandboxClient $processes $wsb).ProcessId -join ',') -eq '1') "Only this run's Sandbox client may be closed."
+$tools = Join-Path $PSScriptRoot '..\tools'
+Assert-Watch ((Get-Content -Raw (Join-Path $tools 'sandbox.ps1')) -match 'Close-NexusSandboxClient \$configurationPath') 'sandbox.ps1 must close its client window.'
+Assert-Watch ((Get-Content -Raw (Join-Path $tools 'sandbox-guest.ps1')) -match 'shutdown\.exe /s /t 10\b') 'The guest must leave the host time to close the client before shutting down.'
+'OK sandbox watch: never started, gone before logon, gone during work, grace, unreadable list, own window closed'

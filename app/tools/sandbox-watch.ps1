@@ -29,3 +29,20 @@ function Test-NexusSandboxRunning($Cli) {
     }
     return @(Get-Process WindowsSandboxClient, WindowsSandboxRemoteSession -ErrorAction SilentlyContinue).Count -gt 0
 }
+
+# The client windows of the Sandbox started from this .wsb, among these processes (Win32_Process): never another
+# Sandbox's window. The guest shutting down under its connected client leaves a "remote environment is shutting down"
+# error open on the user's screen until someone closes it, so sandbox.ps1 closes its client first.
+function Select-NexusSandboxClient($Processes, [string]$ConfigurationPath) {
+    @($Processes | Where-Object {
+        $_.Name -in 'WindowsSandboxClient.exe', 'WindowsSandboxRemoteSession.exe' -and $_.CommandLine -and
+        $_.CommandLine.IndexOf($ConfigurationPath, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    })
+}
+
+function Close-NexusSandboxClient([string]$ConfigurationPath) {
+    $running = Get-CimInstance Win32_Process -Filter "Name LIKE 'WindowsSandbox%'"
+    foreach ($client in Select-NexusSandboxClient $running $ConfigurationPath) {
+        Stop-Process -Id $client.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+}

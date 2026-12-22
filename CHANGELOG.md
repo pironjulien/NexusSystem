@@ -8,6 +8,10 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- `app/tools/sandbox.ps1` closes its Windows Sandbox window when the test is over, before the guest shuts down: each run
+  left a "remote environment is shutting down" error open on the screen.
+
 ## [app 1.0.36.0] - 2026-12-22
 
 ### Changed

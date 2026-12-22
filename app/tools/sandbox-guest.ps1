@@ -232,7 +232,8 @@ public static class NexusActivate {
         $result | ConvertTo-Json -Depth 6 | Set-Content C:\NexusOutput\result.json.tmp -Encoding UTF8
         Move-Item -LiteralPath C:\NexusOutput\result.json.tmp -Destination C:\NexusOutput\result.json
         Stop-Transcript | Out-Null
-        shutdown.exe /s /t 0
+        # Time for sandbox.ps1 to close its client first: a shutdown under it leaves an error window on the host.
+        shutdown.exe /s /t 10
     }
 }
 
