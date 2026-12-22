@@ -1,5 +1,3 @@
-using YamlDotNet.Core;
-
 namespace NexusSystem.Tests;
 
 public class RepositoryTests
@@ -77,14 +75,19 @@ public class RepositoryTests
         Assert.DoesNotContain("[\"plugin\", \"list\"", maintenance);
     }
 
-    [Fact]
-    public void FrontMatterRejectsMalformedYaml()
+    [Theory]
+    [InlineData("description: Unquoted : colon")]
+    [InlineData("description: \"never closed")]
+    [InlineData("description: one\ndescription: two")]
+    [InlineData("description: [never, closed")]
+    [InlineData("description: one\n  name: badly indented")]
+    public void FrontMatterRejectsMalformedYaml(string field)
     {
         var path = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(path, "---\nname: invalid-skill\ndescription: Unquoted : colon\n---\n");
-            Assert.ThrowsAny<YamlException>(() => Repository.FrontMatterOf(path));
+            File.WriteAllText(path, $"---\nname: invalid-skill\n{field}\n---\n");
+            Assert.ThrowsAny<Exception>(() => Repository.FrontMatterOf(path));
         }
         finally { File.Delete(path); }
     }

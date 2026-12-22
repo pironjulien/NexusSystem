@@ -1,7 +1,8 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using YamlDotNet.RepresentationModel;
+using VYaml.Serialization;
 
 namespace NexusSystem.Tests;
 
@@ -18,7 +19,7 @@ static class Repository
     public static JsonNode Json(string relative) => JsonNode.Parse(Text(relative))
         ?? throw new InvalidDataException($"{relative}: empty JSON");
 
-    /// <summary>Scalar YAML front matter fields of a SKILL.md.</summary>
+    /// <summary>Text fields of the YAML front matter of a SKILL.md.</summary>
     public static Dictionary<string, string> FrontMatter(string relative) => FrontMatterOf(PathOf(relative));
 
     /// <summary>Front matter fields of a SKILL.md given by its full path.</summary>
@@ -26,12 +27,13 @@ static class Repository
     {
         var match = Regex.Match(File.ReadAllText(path), @"\A---\r?\n(.*?)\r?\n---\r?\n", RegexOptions.Singleline);
         Assert.True(match.Success, $"{path}: missing YAML front matter");
-        var yaml = new YamlStream();
-        yaml.Load(new StringReader(match.Groups[1].Value));
-        var fields = Assert.IsType<YamlMappingNode>(Assert.Single(yaml.Documents).RootNode).Children;
-        return fields.Where(field => field.Key is YamlScalarNode && field.Value is YamlScalarNode)
-            .ToDictionary(field => ((YamlScalarNode)field.Key).Value!, field => ((YamlScalarNode)field.Value).Value ?? "");
+        return Yaml(match.Groups[1].Value).Where(field => field.Value is string)
+            .ToDictionary(field => (string)field.Key, field => (string)field.Value!);
     }
+
+    /// <summary>A YAML mapping: texts, numbers, lists (List of object) and nested mappings of the same type.</summary>
+    public static Dictionary<object, object?> Yaml(string text) =>
+        Assert.IsType<Dictionary<object, object?>>(YamlSerializer.Deserialize<object?>(Encoding.UTF8.GetBytes(text)));
 
     /// <summary>Width and height of a PNG, or null when the file is not one.</summary>
     public static (int Width, int Height)? PngSize(string relative) => PngSizeOf(PathOf(relative));

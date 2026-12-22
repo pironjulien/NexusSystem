@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
-using YamlDotNet.RepresentationModel;
 
 namespace NexusSystem.Tests;
 
@@ -18,21 +17,14 @@ public class PromoteGateTests
     const string Commit = "0123456789abcdef0123456789abcdef01234567";
     const string RunId = "4242";
 
-    static YamlMappingNode Jobs()
-    {
-        var yaml = new YamlStream();
-        yaml.Load(new StringReader(Repository.Text(Workflow)));
-        var root = (YamlMappingNode)yaml.Documents[0].RootNode;
-        return (YamlMappingNode)root.Children[new YamlScalarNode("jobs")];
-    }
+    static Dictionary<object, object?> Map(Dictionary<object, object?> node, string key) => (Dictionary<object, object?>)node[key]!;
 
-    static YamlMappingNode Job(string name) => (YamlMappingNode)Jobs().Children[new YamlScalarNode(name)];
+    static Dictionary<object, object?> Job(string name) => Map(Map(Repository.Yaml(Repository.Text(Workflow)), "jobs"), name);
 
-    static string Scalar(YamlMappingNode node, string key) => ((YamlScalarNode)node.Children[new YamlScalarNode(key)]).Value!;
+    static string Scalar(Dictionary<object, object?> node, string key) => (string)node[key]!;
 
-    static YamlMappingNode GateStep() => ((YamlSequenceNode)Job("checks").Children[new YamlScalarNode("steps")])
-        .Cast<YamlMappingNode>().Single(step => step.Children.TryGetValue(new YamlScalarNode("name"), out var name)
-            && ((YamlScalarNode)name).Value == "Every check of the commit is green");
+    static Dictionary<object, object?> GateStep() => ((List<object?>)Job("checks")["steps"]!).Cast<Dictionary<object, object?>>()
+        .Single(step => step.GetValueOrDefault("name") is "Every check of the commit is green");
 
     /// <summary>
     /// The Store's python.exe alias first in PATH, or a PATH from before Python's installation, never stand in for
@@ -57,17 +49,16 @@ public class PromoteGateTests
     public void PromotionWaitsForTheChecksJob()
     {
         var promote = Job("promote");
-        var needs = ((YamlSequenceNode)promote.Children[new YamlScalarNode("needs")]).Select(n => ((YamlScalarNode)n).Value);
-        Assert.Contains("checks", needs);
+        Assert.Contains("checks", (List<object?>)promote["needs"]!);
         Assert.Equal("needs.resolve.outputs.commit != ''", Scalar(promote, "if"));
         // The only job that can publish never runs when checks failed or was skipped (default success() of its needs).
         Assert.DoesNotContain("always()", Scalar(promote, "if"), StringComparison.Ordinal);
-        var permissions = (YamlMappingNode)Job("checks").Children[new YamlScalarNode("permissions")];
-        Assert.Equal(new Dictionary<string, string> { ["actions"] = "read", ["checks"] = "read", ["contents"] = "read", ["statuses"] = "read" },
-            permissions.Children.ToDictionary(p => ((YamlScalarNode)p.Key).Value!, p => ((YamlScalarNode)p.Value).Value!));
+        var permissions = Map(Job("checks"), "permissions");
+        Assert.Equal(new Dictionary<object, object?> { ["actions"] = "read", ["checks"] = "read", ["contents"] = "read", ["statuses"] = "read" },
+            permissions);
         var step = GateStep();
         Assert.Equal("python", Scalar(step, "shell"));
-        var env = (YamlMappingNode)step.Children[new YamlScalarNode("env")];
+        var env = Map(step, "env");
         Assert.Equal("${{ github.run_id }}", Scalar(env, "RUN_ID"));
         Assert.Equal("${{ needs.resolve.outputs.commit }}", Scalar(env, "COMMIT"));
     }

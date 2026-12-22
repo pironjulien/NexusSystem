@@ -2,6 +2,15 @@
   "version": 1,
   "dependencies": {
     "net11.0-windows7.0": {
+      "VYaml": {
+        "type": "Direct",
+        "requested": "[1.6.2, )",
+        "resolved": "1.6.2",
+        "contentHash": "Ha1Jd/80SLGgUxMxcmkntrrzIzkdscWsXGusRM1kS6DIcZUkAWnAfQE00iS7NnBx9w7aKAaTYHzdrV9fXqIrug==",
+        "dependencies": {
+          "VYaml.Annotations": "1.6.2"
+        }
+      },
       "xunit.v3": {
         "type": "Direct",
         "requested": "[4.0.4, )",
@@ -10,12 +19,6 @@
         "dependencies": {
           "xunit.v3.mtp-v2": "[4.0.4]"
         }
-      },
-      "YamlDotNet": {
-        "type": "Direct",
-        "requested": "[18.1.1, )",
-        "resolved": "18.1.1",
-        "contentHash": "K/mJp2XLo+4WXQqCIQmY1wBg5rUOq/sNcVUqF5jukMswYKVVzOPMVMDTBfTCOvyLIk9CXSVemJBaIMu2aDHQIg=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -66,6 +69,11 @@
         "type": "Transitive",
         "resolved": "6.0.1",
         "contentHash": "IQ4NXP/B3Ayzvw0rDQzVTYsCKyy0Jp9KI6aYcK7UnGVlR9+Awz++TIPCQtPYfLJfOpm8ajowMR09V7quD3sEHw=="
+      },
+      "VYaml.Annotations": {
+        "type": "Transitive",
+        "resolved": "1.6.2",
+        "contentHash": "r/qk32BqaVVN4e/ZAM4XR8h8JQ/k6VhcKu+CJrGaxQaTyXm0HkUVGznMcW0q8becBhD5TPjif41a1pXXBY9ewg=="
       },
       "xunit.analyzers": {
         "type": "Transitive",
