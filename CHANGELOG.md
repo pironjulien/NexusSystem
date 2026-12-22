@@ -13,6 +13,14 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
   NexusRelay 1.22.0).
 - What NexusAndroid can do follows its 1.1.0: banking sites are protected like banking apps, and deleting for good asks.
 
+## [1.12.26] - 2026-12-22
+
+### Fixed
+- NexusBrowser's bridge simply stopped while Chrome is closed (a PC just started: the bridge starts on demand) is no
+  longer an unattested connection. The maintenance at sign-in ended "pending" (exit code 2) and the next one reinstalled
+  NexusBrowser at the version it already had. Nothing runs then, and both load the installed version at their next
+  start. Chrome open without a bridge, and a bridge that runs but cannot be verified, stay pending.
+
 ## [1.12.25] - 2026-12-22
 
 ### Fixed
@@ -1890,7 +1898,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...HEAD
+[1.12.26]: https://github.com/pironjulien/NexusSystem/compare/v1.12.25...v1.12.26
 [1.12.25]: https://github.com/pironjulien/NexusSystem/compare/v1.12.24...v1.12.25
 [1.12.24]: https://github.com/pironjulien/NexusSystem/compare/v1.12.23...v1.12.24
 [1.12.23]: https://github.com/pironjulien/NexusSystem/compare/v1.12.22...v1.12.23

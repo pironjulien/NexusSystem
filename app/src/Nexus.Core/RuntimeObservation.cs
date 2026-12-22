@@ -223,6 +223,11 @@ public static partial class RuntimeObservation
             if (installed is null || !string.Equals(bridge.Value.Text("fingerprint"), installed.Value.Text("fingerprint"), StringComparison.OrdinalIgnoreCase) ||
                 !Runs(bridge, BridgeMode(), true)) unknown = true;
         }
+        else if (bridge is null && NothingUsesTheBridge(processes))
+            // The bridge starts on demand and is simply stopped (after a restart of the PC, until something needs it), and
+            // Chrome is closed: nothing runs, so nothing older is kept running. Until 2026-12-22 this counted as an
+            // unattested bridge and extension: the run at sign-in ended "pending" and the next one reinstalled NexusBrowser.
+            return new LoadedEngines(versions.Distinct().ToList(), unknown, [], "NexusBrowser's bridge is stopped and Chrome is closed: both load the installed version at their next start.");
         else unknown = true;
         // Chrome closed (the live bridge says so, with no extension connected): no extension runs, so none waits for a
         // reload; Chrome loads the installed one at its next start. Until 2026-12-13 this counted as an unattested
@@ -237,6 +242,12 @@ public static partial class RuntimeObservation
         else unknown = true;
         return new LoadedEngines(versions.Distinct().ToList(), unknown, []);
     }
+
+    /// <summary>No bridge process and no Chrome. A NexusBrowser.exe whose command line cannot be read (another account,
+    /// SYSTEM) may be a bridge: it is never taken for a stopped one.</summary>
+    static bool NothingUsesTheBridge(IReadOnlyList<ProcessInfo> processes) => !processes.Any(p =>
+        p.Name.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase) ||
+        p.Name.Equals("NexusBrowser.exe", StringComparison.OrdinalIgnoreCase) && (string.IsNullOrWhiteSpace(p.CommandLine) || BridgeMode().IsMatch(p.CommandLine)));
 
     /// <summary>The bridge's own verdict (BrowserBridge.StateAsync's rule): no extension connected and Chrome not running.
     /// An older bridge that does not say whether Chrome runs is answered by the process list. Chrome running without

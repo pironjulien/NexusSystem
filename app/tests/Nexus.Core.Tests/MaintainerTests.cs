@@ -697,6 +697,71 @@ public class MaintainerTests
         finally { (RuntimeObservation.DaemonApi, BrowserBridge.Api) = saved; listener.Stop(); }
     }
 
+    // 2026-12-22, PCs just restarted: the daemon runs, the bridge (started on demand) does not, Chrome is closed. That was
+    // an unattested bridge: exit code 2 at sign-in, then NexusBrowser reinstalled at the version it already had.
+    [Fact]
+    public async Task AStoppedBridgeWithChromeClosedIsNothingToAttestNorToReinstall()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-browser@nexus-plugins\"]\nenabled=true");
+        var exe = profile.Write(@"AppData\Local\NexusBrowser\versions\f\NexusBrowser.exe", "engine");
+        profile.Write(@"AppData\Local\NexusBrowser\current.json", JsonSerializer.Serialize(new { exe, fingerprint = "f1" }));
+        profile.Write(@".nexus\nexus-browser\bridge-token", "secret-token\n");
+        var port = 20000 + Random.Shared.Next(20000);
+        using var daemon = new System.Net.HttpListener();
+        daemon.Prefixes.Add($"http://localhost:{port}/");
+        daemon.Start();
+        _ = Task.Run(async () =>
+        {
+            while (daemon.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try { context = await daemon.GetContextAsync(); } catch (System.Net.HttpListenerException) { return; } catch (ObjectDisposedException) { return; }
+                // Only the daemon answers; the bridge's own address never does.
+                var health = context.Request.Url!.AbsolutePath == "/health";
+                context.Response.StatusCode = health ? 200 : 503;
+                await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(health
+                    ? """{"status":"ok","service":"nexus-browser","version":"2.33.5","pid":10,"fingerprint":"f1"}""" : "{}"), TestContext.Current.CancellationToken);
+                context.Response.Close();
+            }
+        }, TestContext.Current.CancellationToken);
+        var saved = (RuntimeObservation.DaemonApi, BrowserBridge.Api);
+        (RuntimeObservation.DaemonApi, BrowserBridge.Api) = ($"http://localhost:{port}", $"http://localhost:{port}");
+        try
+        {
+            ProcessInfo http = new(10, 1, "NexusBrowser.exe", $"\"{exe}\" --http 16182", exe, null);
+            LoadedEngines Seen(params ProcessInfo[] processes) => RuntimeObservation.Observe(Browser, profile.Folders, processes);
+            var stopped = Seen(http);
+            Assert.Equal("2.33.5", Assert.Single(stopped.Versions));
+            Assert.False(stopped.Unknown);
+            Assert.StartsWith("NexusBrowser's bridge is stopped and Chrome is closed", stopped.Absent);
+            // Nothing at all runs, the daemon included (its answer names a process that is not there).
+            Assert.Equal((0, false), (Seen().Versions.Count, Seen().Unknown));
+
+            // Still unattested: Chrome open without a bridge, a bridge that does not answer, a NexusBrowser.exe whose
+            // role cannot be read, and a daemon that is not the installed engine.
+            Assert.Equal((true, null), (Seen(http, new(12, 1, "chrome.exe", "", null, null)).Unknown, Seen(http, new(12, 1, "chrome.exe", "", null, null)).Absent));
+            Assert.True(Seen(http, new(11, 1, "NexusBrowser.exe", $"\"{exe}\" --bridge", exe, null)).Unknown);
+            Assert.True(Seen(http, new(11, 1, "NexusBrowser.exe", "", null, null)).Unknown);
+            Assert.True(Seen(http with { ExecutablePath = exe + ".old" }).Unknown);
+
+            // The whole run: a receipt left pending with Chrome open reinstalls nothing once Chrome is closed.
+            var services = new FakeServices(profile.Folders)
+            {
+                Installed = new() { ["browser"] = "2.33.5" }, PluginVersion = "2.33.5",
+                Engines = Seen(http, new(12, 1, "chrome.exe", "", null, null)),
+            };
+            var maintainer = new Maintainer(services);
+            Assert.Equal(2, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+            Assert.True(BrowserRow(profile).GetProperty("retryable").GetBoolean());
+            services.Engines = stopped;
+            Assert.Equal(0, await maintainer.RunAsync(true, false, TestContext.Current.CancellationToken));
+            var row = BrowserRow(profile);
+            Assert.Equal(("success", false, 0), (row.GetProperty("state").GetString(), row.GetProperty("retryable").GetBoolean(), services.Installs));
+            Assert.Contains("bridge is stopped", row.GetProperty("message").GetString());
+        }
+        finally { (RuntimeObservation.DaemonApi, BrowserBridge.Api) = saved; daemon.Stop(); }
+    }
+
     // 2026-12-07 08:52: one unanswered connection to api.github.com failed the run, named only "(api.github.com:443)".
     [Fact]
     public async Task ATransientDownloadFailureIsRetriedAndNamedByItsUrl()
