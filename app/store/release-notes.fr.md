@@ -9,7 +9,7 @@ ou dépasse 1 500 caractères.
 ## [app 1.0.38.0] - 2026-12-23
 
 ### Modifié
-- Installe le moteur de maintenance NexusSystem 1.12.28 : une mise à jour bloquée est arrêtée au bout de 10 minutes,
+- Installe le moteur de maintenance NexusSystem 1.12.29 : une mise à jour bloquée est arrêtée au bout de 10 minutes,
   affichée en échec, et n'empêche plus la vérification des autres produits.
 
 ## [app 1.0.37.0] - 2026-12-22

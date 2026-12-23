@@ -11,16 +11,20 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 ## [app 1.0.38.0] - 2026-12-23
 
 ### Changed
-- Installs the NexusSystem 1.12.28 maintenance engine: an update that gets stuck is stopped after 10 minutes, shown as
+- Installs the NexusSystem 1.12.29 maintenance engine: an update that gets stuck is stopped after 10 minutes, shown as
   failed, and no longer keeps the other products from being checked.
 
-## [1.12.28] - 2026-12-23
+## [1.12.29] - 2026-12-23
+
+v1.12.28 was tagged but not published: its clean-runner installation check refused it because NexusRelay 1.23.2 was
+released while the catalogue at that tag still pinned 1.23.1. 1.12.29 carries the same changes.
 
 ### Added
 - `app/tools/update-now.ps1` runs the maintenance at once after a release, outside the app that calls it, and gives its
   result and exit code.
 
 ### Changed
+- The release procedure checks the catalogs before the tag is made, not only after.
 - The Store description names NexusFree, which the app already offers.
 
 ### Fixed
@@ -1949,9 +1953,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.28...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.29...HEAD
 [app 1.0.38.0]: https://github.com/pironjulien/NexusSystem/commit/1d38843b5a599e7b4e28da160ff37ef7fda88453
-[1.12.28]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...v1.12.28
+[1.12.29]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...v1.12.29
 [app 1.0.37.0]: https://github.com/pironjulien/NexusSystem/commit/9173c4ee7d447359ad8fe21a03f951aac1a2579b
 [1.12.27]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...v1.12.27
 [app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/commit/494b53d16f03584c5cc22a2c6256c3f70c9ee32b

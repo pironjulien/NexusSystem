@@ -105,7 +105,8 @@ A NexusSystem release (`vX.Y.Z` here) is needed only when `get-nexus.ps1` or the
 `product-promote.yml`: the products pin them by the release's commit SHA, then move to it in their `release.yml`,
 NexusWindows' `release-assets.yml`): raise the version, add its
 `CHANGELOG.md` section, push `main`, wait for its checks, then push the tag `vX.Y.Z` alone
-(`git tag vX.Y.Z origin/main && git push origin vX.Y.Z`);
+(`pwsh app/tools/check-catalog.ps1 && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`: a tag whose catalogs miss a
+product's newest stable release is refused by `pack` and lost, as v1.12.5, v1.12.8 and v1.12.28 were; pin first);
 the [`release`](.github/workflows/release.yml) workflow publishes it with its files. Before publishing anything it
 builds the engines, then runs the full installation on a clean Windows runner from the tagged commit with those very
 engines ([`pack`](.github/workflows/pack.yml): every product installed, every declared server reached, a second run
