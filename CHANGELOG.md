@@ -8,7 +8,27 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.38.0] - 2026-12-23
+
+### Changed
+- Installs the NexusSystem 1.12.28 maintenance engine: an update that gets stuck is stopped after 10 minutes, shown as
+  failed, and no longer keeps the other products from being checked.
+
+## [1.12.28] - 2026-12-23
+
+### Added
+- `app/tools/update-now.ps1` runs the maintenance at once after a release, outside the app that calls it, and gives its
+  result and exit code.
+
+### Changed
+- The Store description names NexusFree, which the app already offers.
+
 ### Fixed
+- A product installer that never ends is stopped with its child processes after 10 minutes: its product is `failed`, with
+  its log, and the next ones are still maintained. Until now it held the run until Windows stopped the task at 30
+  minutes, with no product named.
+- `app/tools/package.ps1 -Store` refuses a modified tree or a commit that is not on `origin/main`: only the release
+  procedure asked for it.
 - The tests of `app/tools/install-local.ps1` no longer use the user's Recycle Bin: each run left about ten folders in it.
 
 ## [app 1.0.37.0] - 2026-12-22
@@ -1929,7 +1949,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.28...HEAD
+[app 1.0.38.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[1.12.28]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...v1.12.28
 [app 1.0.37.0]: https://github.com/pironjulien/NexusSystem/commit/9173c4ee7d447359ad8fe21a03f951aac1a2579b
 [1.12.27]: https://github.com/pironjulien/NexusSystem/compare/v1.12.26...v1.12.27
 [app 1.0.36.0]: https://github.com/pironjulien/NexusSystem/commit/494b53d16f03584c5cc22a2c6256c3f70c9ee32b

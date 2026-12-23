@@ -35,7 +35,8 @@ task, which starts that engine directly: a native Windows executable (no .NET to
 policy override, no window). It runs at sign-in and every hour in the background. It uses the same official product
 installers as the pack, downloaded as files and checked against the exact release's SHA-256 manifest and their build
 provenance: the engine verifies the release's own Sigstore bundle itself, with no outside tool, and installs nothing
-whose provenance is refused or cannot be checked. The engine replaces itself with the one of the newest published
+whose provenance is refused or cannot be checked. A product installer still running after 10 minutes is stopped with its
+child processes: that product's row is `failed`, with its log, and the next products are still checked. The engine replaces itself with the one of the newest published
 NexusSystem catalog release using the same checks; it never moves to an older one. A new engine that Windows does not start,
 or that crashes, is replaced by the previous one, which keeps maintaining the products and tries that same file again
 a day later (`refusedEngine` in the receipt). Installations made by an earlier

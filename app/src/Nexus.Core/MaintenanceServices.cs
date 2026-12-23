@@ -291,8 +291,15 @@ public partial class MaintenanceServices(UserFolders folders)
     private static partial uint GetOEMCP();
 
     /// <summary>
+    /// How long one product's installer may take, its download included: a stuck one fails alone and the next products
+    /// are still maintained, instead of holding the run until the task's 30 minutes end it without a receipt.
+    /// </summary>
+    public virtual TimeSpan InstallerTimeout => TimeSpan.FromMinutes(10);
+
+    /// <summary>
     /// A product's published installer in a hidden Windows PowerShell, its output and errors written to the log
-    /// (UTF-8), so a failed installer stays readable. NEXUS_PACK marks an unattended run.
+    /// (UTF-8), so a failed installer stays readable. NEXUS_PACK marks an unattended run. One still running after
+    /// <see cref="InstallerTimeout"/> is stopped with its child processes and reported.
     /// </summary>
     public virtual async Task<int> RunInstallerAsync(string what, string file, IReadOnlyList<string> arguments, string log, string? targets, CancellationToken cancel)
     {
@@ -321,11 +328,15 @@ public partial class MaintenanceServices(UserFolders folders)
         await writer.WriteLineAsync($"{file} {string.Join(' ', arguments)}").ConfigureAwait(false);
         await writer.WriteLineAsync().ConfigureAwait(false);
         var gate = new object();
+        var closed = false;
         // The installer receives the daemon credential: whatever it prints, the log never carries its value.
         void Write(string? line)
         {
             if (line is null) return;
-            lock (gate) writer.WriteLine(Redact(line, secret));
+            lock (gate)
+            {
+                if (!closed) writer.WriteLine(Redact(line, secret));
+            }
         }
         int code;
         using (var process = Process.Start(start) ?? throw new InvalidOperationException("powershell.exe did not start."))
@@ -334,7 +345,22 @@ public partial class MaintenanceServices(UserFolders folders)
             process.ErrorDataReceived += (_, e) => Write(e.Data);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            await process.WaitForExitAsync(cancel).ConfigureAwait(false);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            limit.CancelAfter(InstallerTimeout);
+            try { await process.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (Exception stop) when (stop is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* already gone, or not all of it could be stopped */ }
+                var stopped = $"did not finish within {InstallerTimeout.TotalSeconds:0} s and was stopped.";
+                lock (gate)
+                {
+                    writer.WriteLine();
+                    writer.WriteLine($"The installer {stopped}");
+                    closed = true;  // a process that escaped the stop may still write
+                }
+                throw new TimeoutException($"The product installer {stopped} Installer output: {log}");
+            }
             process.WaitForExit();
             code = process.ExitCode;
         }

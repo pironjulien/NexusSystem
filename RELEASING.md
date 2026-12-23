@@ -90,17 +90,14 @@ The [`catalog`](.github/workflows/catalog.yml) workflow turns red, at every push
 has a stable release the catalogs do not pin yet (`app/tools/check-catalog.ps1`, which also runs by hand): it prints
 the exact `pin-plugin.ps1` line to run. A workflow cannot pin by itself: `main` takes no push from a workflow.
 
-On the user's PC, do not wait for the hourly maintenance: once the stable release is published, run the task's
-engine at once, forced past its hourly check (`$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0];
-(Start-Process $a.Execute -ArgumentList ("$($a.Arguments) --force".Trim()) -Wait -PassThru).ExitCode`; the task alone
-returns at once while its `nextCheckAt` is ahead; from the Claude Store app, start it through WMI,
-`Invoke-CimMethod Win32_Process Create`, and wait for that process: a child of the packaged app inherits its redirected
-AppData, so `setup` misses the real AI app configs, as on 16/12/2026), then read
-`%USERPROFILE%\.nexus\status\nexussystem-update.json` and check that the product reached the new version (exit code
-0, row state `installed-in-use`: installed, conversations opened before keep their engine until they restart, each AI
-app and version named in its message; `pending`, exit code 2, only for an unattested engine, a plugin the catalogue does not
-supply yet, or NexusKeypad while Logi Options+ has not loaded the installed version: its approval is the user's, by the
-steps in the row's message). Between releases, changes are tested from the working folder.
+On the user's PC, do not wait for the hourly maintenance: once the stable release is published, run
+`pwsh app/tools/update-now.ps1` and check that the product reached the new version. It runs the task's engine at once,
+forced past its hourly check, waits for it, prints each product's row and returns the engine's exit code. It starts the
+engine through WMI because a child of the packaged Claude app inherits its redirected AppData, so `setup` misses the
+real AI app configs, as on 16/12/2026. Exit code 0, row state `installed-in-use`: installed, conversations opened before
+keep their engine until they restart, each AI app and version named in its message; `pending`, exit code 2, only for an
+unattested engine, a plugin the catalogue does not supply yet, or NexusKeypad while Logi Options+ has not loaded the
+installed version: its approval is the user's, by the steps in the row's message. Between releases, changes are tested from the working folder.
 
 Claude Code and Codex read the catalog from `main`: no NexusSystem release is needed for a plugin or engine update.
 A NexusSystem release (`vX.Y.Z` here) is needed only when `get-nexus.ps1` or the maintenance engine
@@ -140,9 +137,8 @@ Store reviews never block local tests or the GitHub channels.
 | Chrome Web Store | NexusBrowser extension | Sent by the AI after every stable NexusBrowser release, without asking, never by GitHub: once the last version of the working session is out, `scripts/publish-store.ps1 -Replace` (NexusBrowser) sends the latest stable release's extension as the `cws-publisher` service account (gcloud token, no stored secret). `-Replace` puts it in place of a version still in review; one submission per session, since each one restarts Google's review. The release is done only when the script says "submitted for review" or that the store already has this version. The developer dashboard, when a step has no API, through NexusWindows. |
 | Logitech Marketplace | NexusKeypad | Logitech's developer portal (no public API). |
 
-NexusSystem app package: build it from a clean, pushed commit (`git status` empty, `HEAD` on `origin/main`), never
-from a modified tree, so the submitted package is exactly a commit anyone can rebuild. `app/tools/package.ps1 -Store`
-writes it to `~\.nexus\build\NexusSystem\store<version>`, never under `%LOCALAPPDATA%` (an MSIX app such as Claude
+NexusSystem app package: `app/tools/package.ps1 -Store` refuses a modified or unpushed tree, so the submitted package is
+exactly a commit anyone can rebuild. It writes it to `~\.nexus\build\NexusSystem\store<version>`, never under `%LOCALAPPDATA%` (an MSIX app such as Claude
 redirects writes there into its private cache, and Partner Center received a 0-byte package). Before submitting, run
 `app/tools/sandbox.ps1 -Msix <package.msix> -ExpectedSha256 <SHA256> -Version <version> -Certification -TestSignInGuest`
 (native start and Windows App Certification Kit in a fresh Windows Sandbox; the Store package is unsigned, so it is
@@ -156,6 +152,10 @@ Release notes: `package.ps1 -Store` writes `release-notes.en.txt` and `release-n
 (en-US, fr-FR), replace the whole "What's new in this version" field with the matching file's content, save, then
 read the field back from the saved page and check it is exactly that file's text (the previous version's notes stay
 in place otherwise, as for 1.0.19.0 on 2026-11-08).
+
+Once the Store serves the new version, julienpiron.fr still shows the previous one: the site reads the Store's version
+when it is built. Finish the update by rebuilding and deploying the site (`npm run finish:production` in its repository,
+with the user's agreement).
 
 Prefer keyless access (GitHub OIDC with the store's identity federation) over stored secrets. Pages that Chrome
 protects from extensions (Chrome Web Store dashboard) are driven through Windows UI Automation (NexusWindows) when a

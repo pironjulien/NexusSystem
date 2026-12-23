@@ -4,7 +4,8 @@
 # ARM64 in one .msixbundle, with public-symbol packages for crash analytics; the Store signs it. Nothing is uploaded
 # here: the submission is a manual step in Partner
 # Center, after review. -Store also writes the Store release notes (release-notes.en.txt, release-notes.fr.txt: see
-# release-notes.ps1) next to the package, and fails when the version has none.
+# release-notes.ps1) next to the package, and fails when the version has none. It refuses a modified or unpushed tree: the
+# submitted package is exactly a commit anyone can rebuild.
 # The version has one source: <Version> in Directory.Build.props. It goes to the assemblies, the executable's file
 # version and the package manifest; -Version overrides it for one build.
 param(
@@ -24,6 +25,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $manifest = Join-Path $root 'src\Nexus.App\Package.appxmanifest'
 if ($Store -and (-not $IdentityName -or -not $Publisher)) { throw '-Store needs -IdentityName and -Publisher from Partner Center (Product identity).' }
+if ($Store) {
+    $changes = git -C $root status --porcelain
+    if ($LASTEXITCODE) { throw '-Store needs a git clone of the repository: git status failed.' }
+    if ($changes) { throw "-Store builds a commit, never a modified tree. Commit or remove first:`n$($changes -join "`n")" }
+    git -C $root merge-base --is-ancestor HEAD origin/main
+    if ($LASTEXITCODE) { throw '-Store builds a pushed commit: HEAD is not on origin/main.' }
+}
 if (-not $Version) { $Version = ([xml](Get-Content -Raw (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
 if ($Version -notmatch '^\d+\.\d+\.\d+\.0$') { throw "Version '$Version': a package version is four numbers ending in .0 (the Store reserves the last one)." }
 if (-not $Platforms) { $Platforms = if ($Store) { 'x64', 'ARM64' } else { 'x64' } }

@@ -141,6 +141,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
 
     public override Task<int> RunInstallerAsync(string what, string file, IReadOnlyList<string> arguments, string log, string? targets, CancellationToken cancel)
     {
+        if (RealInstaller is not null) return base.RunInstallerAsync(what, RealInstaller, arguments, log, targets, cancel);
         if (KeypadExit is { } exit)
         {
             Assert.Empty(arguments);
@@ -159,6 +160,10 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         Installed["windows"] = "3.9.5";
         return Task.FromResult(0);
     }
+
+    /// <summary>When set, the installer is this real script, stopped at a short limit.</summary>
+    public string? RealInstaller;
+    public override TimeSpan InstallerTimeout => TimeSpan.FromSeconds(8);
 
     /// <summary>NexusKeypad's installer: its exit code, and what Logi Options+ did meanwhile.</summary>
     public int? KeypadExit;
@@ -1597,6 +1602,30 @@ public class MaintainerTests
         for (var i = 0; i < 25; i++) profile.Write(Path.Combine(Path.GetDirectoryName(log)!, $"old-{i}.log"), "old");
         services.InstallerLogPath("fixture");
         Assert.True(Directory.EnumerateFiles(Path.GetDirectoryName(log)!, "*.log").Count() <= 19);
+    }
+
+    // An installer had no time limit of its own: a stuck one held the whole run until the task's 30 minutes stopped it,
+    // with no product named and the next ones never checked.
+    [Fact]
+    public async Task AStuckInstallerIsStoppedWithItsChildrenAndFailsAlone()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var child = profile.Write("stuck-installer.ps1",
+            "param([switch]$UpdateOnly)\n$child = Start-Process ping.exe '-n 120 127.0.0.1' -NoNewWindow -PassThru\nWrite-Output \"child=$($child.Id)\"\nStart-Sleep 120\n");
+        var services = new FakeServices(profile.Folders) { RealInstaller = child, Installed = { ["free"] = "1.0.0" }, Tags = { ["NexusFree"] = "v1.0.0" } };
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"The run took {watch.Elapsed}.");
+
+        var rows = Status(profile).GetProperty("products").EnumerateArray().ToDictionary(r => r.GetProperty("key").GetString()!);
+        Assert.Equal("failed", rows["windows"].GetProperty("state").GetString());
+        Assert.Contains("did not finish within 8 s and was stopped", rows["windows"].GetProperty("message").GetString());
+        Assert.Equal("success", rows["free"].GetProperty("state").GetString());
+
+        var text = File.ReadAllText(rows["windows"].GetProperty("log").GetString()!);
+        Assert.Contains("The installer did not finish within 8 s and was stopped.", text);
+        var id = int.Parse(System.Text.RegularExpressions.Regex.Match(text, @"child=(\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.DoesNotContain(System.Diagnostics.Process.GetProcessesByName("ping"), p => p.Id == id);
     }
 
     [Fact]

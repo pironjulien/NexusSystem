@@ -57,6 +57,12 @@ public class ScriptTests
     public void StoreReleaseNotesComeFromTheChangelog() => Run(PowerShell7, "app/tests/test_release_notes.ps1");
 
     [Fact]
+    public void StorePackageRefusesAModifiedOrUnpushedTree() => Run(PowerShell7, "app/tests/test_package_source.ps1");
+
+    [Fact]
+    public void UpdateNowReportsTheEnginesOwnCheck() => Run(PowerShell7, "app/tests/test_update_now.ps1");
+
+    [Fact]
     public void CaptureOutputGuards() => Run(PowerShell7, "app/tests/test_capture.ps1");
 
     [Fact]

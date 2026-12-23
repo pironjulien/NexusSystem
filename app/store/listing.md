@@ -45,6 +45,7 @@ Produits IA :
 • NexusBrowser : votre vrai Chrome, avec vos sessions, dans des onglets de fond.
 • NexusRelay : vos IA se parlent entre elles.
 • NexusKeypad : le MX Creative Keypad de Logitech devient le tableau de bord de vos IA.
+• NexusFree (en option) : les commandes Administrateur et SYSTEM pour vos IA, avec une seule élévation, à l'installation.
 Produits Windows :
 • NexusWpp : votre PC en un coup d'œil, en direct sur votre fond d'écran (Microsoft Store).
 
@@ -95,6 +96,7 @@ AI products:
 • NexusBrowser: your real Chrome, with your sessions, in background tabs.
 • NexusRelay: your AI apps talk to each other.
 • NexusKeypad: Logitech's MX Creative Keypad becomes your AI apps' dashboard.
+• NexusFree (optional): Administrator and SYSTEM commands for your AI apps, with a single elevation, at install.
 Windows products:
 • NexusWpp: your PC at a glance, live on your wallpaper (Microsoft Store).
 
