@@ -136,7 +136,6 @@ Store reviews never block local tests or the GitHub channels.
 | Microsoft Store | NexusSystem app | Partner Center submission by the AI (see below); the submission API needs a Microsoft Entra app the user authorizes once. |
 | Microsoft Store | NexusWpp | The MSIX of its GitHub release, never a locally built one (see its `AGENTS.md`). |
 | Chrome Web Store | NexusBrowser extension | Sent by the AI after every stable NexusBrowser release, without asking, never by GitHub: once the last version of the working session is out, `scripts/publish-store.ps1 -Replace` (NexusBrowser) sends the latest stable release's extension as the `cws-publisher` service account (gcloud token, no stored secret). `-Replace` puts it in place of a version still in review; one submission per session, since each one restarts Google's review. The release is done only when the script says "submitted for review" or that the store already has this version. The developer dashboard, when a step has no API, through NexusWindows. |
-| Logitech Marketplace | NexusKeypad | Logitech's developer portal (no public API). |
 
 NexusSystem app package: `app/tools/package.ps1 -Store` refuses a modified or unpushed tree, so the submitted package is
 exactly a commit anyone can rebuild. It writes it to `~\.nexus\build\NexusSystem\store<version>`, never under `%LOCALAPPDATA%` (an MSIX app such as Claude

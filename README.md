@@ -118,7 +118,7 @@ example `{"skip":["claude-desktop"]}`, are added to `-Skip` and respected by the
 | NexusRelay | plugin `nexus-relay` + daemon ([NexusRelay](https://github.com/pironjulien/NexusRelay) `get.ps1`) | not a relay client | plugin `nexus-relay` | NexusRelay `get.ps1` (a plugin) |
 
 NexusKeypad, for Logitech's MX Creative Keypad, is installed by [its own `get.ps1`](https://github.com/pironjulien/NexusKeypad)
-when Logi Options+ is there (also on the Logitech Marketplace, in review).
+when Logi Options+ is there.
 
 NexusFree, for administrator commands, is optional: it is installed only when you name it (`-Only free`), by
 [its own `get.ps1`](https://github.com/pironjulien/NexusFree), with one elevation.
