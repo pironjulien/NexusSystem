@@ -6,26 +6,16 @@ development checkouts are never pulled, built or changed by maintenance.
 
 ## Development workstation
 
-On the author's development PC, Nexus products are built and installed from their existing local repositories.
-The same NexusSystem application is installed locally with `app/tools/install-local.ps1`; the Store is the stable
-distribution channel, not a prerequisite for testing local changes. After a change, build, install and verify the
-affected product using its existing local path. No file watcher or automatic Git pull is required.
+The author's PC runs what the public gets: the Microsoft Store app and the published releases of every product. A change is
+checked from the working folder with the product's own tests, then released; nothing on that PC is installed from a
+repository ([RELEASING.md](RELEASING.md)).
 
-Claude and Codex keep their public catalogue plugins by default; Antigravity uses its existing installer-managed
-plugins. When developing a plugin itself, test that change locally before publishing it, with one active connector
-per product and AI. A local engine and a public connector are separate layers.
-
-An engine's installation receipt identifies a repository build. Maintenance preserves that provenance, including
-when a public release is newer, and still refreshes its public catalogue plugins. Missing or ambiguous provenance
-never authorizes replacing an installed engine. Native installation and safe activation remain the local product's
-responsibility.
-
-For this explicit development workflow, `developmentCoordinator` in `~\.nexus\nexussystem.json` selects the absolute
-path of a maintenance engine built from the repository: `app/tools/maintenance-dev.ps1` publishes it to
-`~\.nexus\nexussystem\development\NexusMaintenance.exe` and records that path. The task then starts it with
-`--current`: it tests that engine without replacing it with a published copy. Ordinary public installations keep the
-released, self-updating engine. This selects a channel; it does not create a second coordinator or silently rebuild
-work in progress.
+A contributor can still run a maintenance engine built from the repository: `app/tools/maintenance-dev.ps1` publishes it to
+`~\.nexus\nexussystem\development\NexusMaintenance.exe` and records that absolute path as `developmentCoordinator` in
+`~\.nexus\nexussystem.json`. The task then starts it with `--current`: it tests that engine without replacing it with a
+published copy. An engine installed from a repository build is recognised by its installation receipt and kept, even when a
+newer public release exists, while its public catalogue plugins are still refreshed; missing or ambiguous provenance never
+authorizes replacing an installed engine. Remove the setting and reinstall from the release to come back to the public channel.
 
 ## Distribution
 

@@ -86,7 +86,8 @@ pwsh app/tools/pin-plugin.ps1 -Name nexus-<product> -Product <Product> -Tag vX.Y
 
 NexusKeypad's plugin folder is `connecteurs/` (its `plugin/` is the Logitech plugin): add `-Path connecteurs`.
 
-The [`catalog`](.github/workflows/catalog.yml) workflow turns red, at every push here and every hour, while a product
+The [`catalog`](.github/workflows/catalog.yml) workflow turns red, at every push here and on GitHub's schedule (asked for
+every hour, run 3 to 6 times a day in practice: a safety net, not the way to know), while a product
 has a stable release the catalogs do not pin yet (`app/tools/check-catalog.ps1`, which also runs by hand): it prints
 the exact `pin-plugin.ps1` line to run. A workflow cannot pin by itself: `main` takes no push from a workflow.
 
