@@ -194,6 +194,9 @@ public static partial class RuntimeObservation
     [GeneratedRegex(@"\s--bridge(?:\s|=|$)", RegexOptions.IgnoreCase)]
     private static partial Regex BridgeMode();
 
+    // Chrome's native host (NexusBrowser.exe started by Chrome, neither --bridge nor --http) is not counted. The one
+    // Chrome keeps open from before an update only tells the extension whether the bridge listens; each authentication
+    // starts the installed engine. It serves no AI connection, and no installer run could replace it.
     static LoadedEngines Browser(UserFolders folders, IReadOnlyList<ProcessInfo> processes)
     {
         var (versions, unknown) = (new List<string>(), false);
@@ -238,9 +241,32 @@ public static partial class RuntimeObservation
         // changes focus. Its live response, not a package manifest, proves Chrome's version.
         var ping = Get(BrowserBridge.Api + "/api/command", token, """{"action":"ping","params":{},"timeout":3}""");
         if (ping?.Item("success")?.ValueKind == JsonValueKind.True && ping.Value.Item("data")?.Text("status") == "pong" &&
-            ping.Value.Item("data")?.Text("version") is { } extension && Semantic().IsMatch(extension)) versions.Add(extension);
+            ping.Value.Item("data")?.Text("version") is { } extension && Semantic().IsMatch(extension))
+        {
+            // An engine released alone (2.47.5) ships the extension of an earlier version (2.47.3): the running one is
+            // compared with the shipped one. Until 2026-12-25 it was compared with the engine: every run ended "pending"
+            // and NexusBrowser was reinstalled every three hours, with nothing newer to load.
+            if (ShippedExtension(folders) is { } shipped && ReleaseRules.Number(extension) >= ReleaseRules.Number(shipped))
+                return new LoadedEngines(versions.Distinct().ToList(), unknown, [], Extension: extension);
+            versions.Add(extension);
+        }
         else unknown = true;
         return new LoadedEngines(versions.Distinct().ToList(), unknown, []);
+    }
+
+    /// <summary>The version of the extension installed with the engine; null when its manifest is absent or unreadable
+    /// (the running extension is then compared with the engine).</summary>
+    static string? ShippedExtension(UserFolders folders)
+    {
+        try
+        {
+            return JsonFiles.Read(Path.Combine(folders.LocalAppData, "NexusBrowser", "app", "extension", "manifest.json"))?.Text("version") is { } version &&
+                Semantic().IsMatch(version) ? version : null;
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>No bridge process and no Chrome. A NexusBrowser.exe whose command line cannot be read (another account,

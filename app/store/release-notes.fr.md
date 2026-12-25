@@ -6,6 +6,12 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.39.0] - 2026-12-25
+
+### Modifié
+- Installe le moteur de maintenance NexusSystem 1.12.30 : NexusBrowser n'est plus affiché en attente, ni réinstallé toutes
+  les trois heures, quand seul son moteur a une nouvelle version.
+
 ## [app 1.0.38.0] - 2026-12-23
 
 ### Modifié

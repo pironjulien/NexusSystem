@@ -8,6 +8,19 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.39.0] - 2026-12-25
+
+### Changed
+- Installs the NexusSystem 1.12.30 maintenance engine: NexusBrowser is no longer shown as waiting, nor installed again every
+  three hours, when only its engine has a new version.
+
+## [1.12.30] - 2026-12-25
+
+### Fixed
+- NexusBrowser no longer stays `pending`, with its installer run again every three hours, after a release of its engine
+  alone: the running Chrome extension is compared with the one shipped with the installed engine, not with the engine's
+  own version. An extension older than the shipped one is still waited for.
+
 ## [app 1.0.38.0] - 2026-12-23
 
 ### Changed
@@ -1953,7 +1966,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.29...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.30...HEAD
+[app 1.0.39.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[1.12.30]: https://github.com/pironjulien/NexusSystem/compare/v1.12.29...v1.12.30
 [app 1.0.38.0]: https://github.com/pironjulien/NexusSystem/commit/1d38843b5a599e7b4e28da160ff37ef7fda88453
 [1.12.29]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...v1.12.29
 [app 1.0.37.0]: https://github.com/pironjulien/NexusSystem/commit/9173c4ee7d447359ad8fe21a03f951aac1a2579b

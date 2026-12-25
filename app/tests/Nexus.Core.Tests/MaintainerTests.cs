@@ -767,6 +767,83 @@ public class MaintainerTests
         finally { (RuntimeObservation.DaemonApi, BrowserBridge.Api) = saved; daemon.Stop(); }
     }
 
+    // 2026-12-25: NexusBrowser 2.47.5 was released with the extension of 2.47.3. The running extension, the very one
+    // shipped, was judged against the engine's number: "pending", and the installer again every three hours.
+    [Fact]
+    public async Task TheRunningExtensionIsComparedWithTheOneShippedWithTheEngine()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-browser@nexus-plugins\"]\nenabled=true");
+        var exe = profile.Write(@"AppData\Local\NexusBrowser\versions\f\NexusBrowser.exe", "engine");
+        profile.Write(@"AppData\Local\NexusBrowser\current.json", JsonSerializer.Serialize(new { exe, fingerprint = "f1" }));
+        profile.Write(@".nexus\nexus-browser\bridge-token", "secret-token\n");
+        const string manifest = @"AppData\Local\NexusBrowser\app\extension\manifest.json";
+        var extension = "2.47.3";
+        var port = 20000 + Random.Shared.Next(20000);
+        using var listener = new System.Net.HttpListener();
+        listener.Prefixes.Add($"http://localhost:{port}/");
+        listener.Start();
+        _ = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try { context = await listener.GetContextAsync(); } catch (System.Net.HttpListenerException) { return; } catch (ObjectDisposedException) { return; }
+                var body = context.Request.Url!.AbsolutePath switch
+                {
+                    "/health" => """{"status":"ok","service":"nexus-browser","version":"2.47.5","pid":10,"fingerprint":"f1"}""",
+                    "/api/status" => """{"status":"online","version":"2.47.5","fingerprint":"f1","pid":11,"connected_clients":1,"chrome_running":true}""",
+                    _ => $$$"""{"success":true,"data":{"status":"pong","version":"{{{extension}}}"}}""",
+                };
+                await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(body), TestContext.Current.CancellationToken);
+                context.Response.Close();
+            }
+        }, TestContext.Current.CancellationToken);
+        var saved = (RuntimeObservation.DaemonApi, BrowserBridge.Api);
+        (RuntimeObservation.DaemonApi, BrowserBridge.Api) = ($"http://localhost:{port}", $"http://localhost:{port}");
+        try
+        {
+            var old = exe.Replace(@"\f\", @"\e\", StringComparison.Ordinal);
+            List<ProcessInfo> processes =
+            [
+                new(10, 1, "NexusBrowser.exe", $"\"{exe}\" --http 16182", exe, null), new(11, 1, "NexusBrowser.exe", $"\"{exe}\" --bridge", exe, null),
+                new(12, 1, "chrome.exe", "chrome.exe", null, null),
+                // The native host Chrome keeps open from the previous engine: it serves no AI connection, never counted.
+                new(13, 12, "NexusBrowser.exe", $"\"{old}\" chrome-extension://abcdefghijklmnopabcdefghijklmnop/ --parent-window=0", old, null),
+            ];
+            var services = new FakeServices(profile.Folders) { Installed = new() { ["browser"] = "2.47.5" }, PluginVersion = "2.47.5" };
+            services.Tags["NexusBrowser"] = "v2.47.5";
+            async Task<(int Code, string? State, bool Retryable, string Loaded)> Run()
+            {
+                services.Engines = RuntimeObservation.Observe(Browser, profile.Folders, processes);
+                Assert.False(services.Engines.Unknown);
+                var code = await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken);
+                var row = BrowserRow(profile);
+                return (code, row.GetProperty("state").GetString(), row.GetProperty("retryable").GetBoolean(),
+                    string.Join(',', row.GetProperty("loadedVersions").EnumerateArray().Select(v => v.GetString())));
+            }
+
+            // The shipped version cannot be read: the engine's number judges, as before.
+            var pending = (2, "pending", true, "2.47.5,2.47.3");
+            Assert.Equal(pending, await Run());
+            foreach (var unreadable in new[] { "{ not json", "[]", """{"version":"next"}""" })
+            {
+                profile.Write(manifest, unreadable);
+                Assert.Equal(pending, await Run());
+            }
+
+            // The shipped extension runs: success, and the receipt left pending above starts no installer.
+            var installs = services.Installs;
+            profile.Write(manifest, """{"version":"2.47.3"}""");
+            Assert.Equal((0, "success", false, "2.47.5,2.47.3"), await Run());
+            Assert.Equal(installs, services.Installs);
+
+            // An extension really behind the shipped one (the Store's, late) is still waited for.
+            extension = "2.47.2";
+            Assert.Equal((2, "pending", true, "2.47.5,2.47.2"), await Run());
+        }
+        finally { (RuntimeObservation.DaemonApi, BrowserBridge.Api) = saved; listener.Stop(); }
+    }
+
     // 2026-12-07 08:52: one unanswered connection to api.github.com failed the run, named only "(api.github.com:443)".
     [Fact]
     public async Task ATransientDownloadFailureIsRetriedAndNamedByItsUrl()

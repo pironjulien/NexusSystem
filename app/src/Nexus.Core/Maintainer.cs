@@ -393,7 +393,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
 
     /// <summary>What a deferred NexusBrowser activation waits on, as observed: unattested parts and the running versions.</summary>
     internal static string Blocker(LoadedEngines loaded) =>
-        (loaded.Unknown ? "unattested;" : "") + string.Join(',', loaded.Versions.Order(StringComparer.Ordinal));
+        (loaded.Unknown ? "unattested;" : "") + string.Join(',', loaded.Running.Order(StringComparer.Ordinal));
 
     bool AutoUpdateDisabled()
     {
@@ -584,7 +584,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                                 route.Reason = "The existing product-owned Antigravity plugin is preserved; this host has no Nexus public catalogue route.";
                         }
                         var loaded = services.Clock.Measure($"observe {product.Key}", () => services.LoadedVersions(product));
-                        row.LoadedVersions = [.. loaded.Versions];
+                        row.LoadedVersions = [.. loaded.Running];
                         row.Blocker = Blocker(loaded);
                         foreach (var route in active)
                         {

@@ -325,8 +325,14 @@ public sealed record MaintenanceOptions(bool Current, bool Force, TestRelease? T
 
 /// <summary>The running engines a product's AI connections use, as observed (never inferred from installed files).
 /// <paramref name="Absent"/> names a component that is not running at all (Chrome closed): nothing of it waits for a
-/// reload, its next start loads the installed files; it is neither unknown nor pending.</summary>
-public sealed record LoadedEngines(IReadOnlyList<string> Versions, bool Unknown, IReadOnlyList<LoadedConnection> Agents, string? Absent = null);
+/// reload, its next start loads the installed files; it is neither unknown nor pending.
+/// <paramref name="Extension"/> is the running Chrome extension when it is at least the one shipped with the installed
+/// engine: up to date whatever the engine's number, so never judged against it as <paramref name="Versions"/> are.</summary>
+public sealed record LoadedEngines(IReadOnlyList<string> Versions, bool Unknown, IReadOnlyList<LoadedConnection> Agents, string? Absent = null, string? Extension = null)
+{
+    /// <summary>Every version seen running, the up-to-date extension's included: what the receipt reports.</summary>
+    public IReadOnlyList<string> Running => Extension is null ? Versions : [.. Versions.Append(Extension).Distinct()];
+}
 
 public sealed record LoadedConnection(string Agent, string? Version, string? ProcessStartUtc);
 
