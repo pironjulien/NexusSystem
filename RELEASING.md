@@ -156,7 +156,7 @@ in place otherwise, as for 1.0.19.0 on 2026-11-08).
 
 Once the Store serves the new version, julienpiron.fr still shows the previous one: the site reads the Store's version
 when it is built. Finish the update by rebuilding and deploying the site (`npm run finish:production` in its repository,
-with the user's agreement).
+without asking: the site is already online).
 
 Prefer keyless access (GitHub OIDC with the store's identity federation) over stored secrets. Pages that Chrome
 protects from extensions (Chrome Web Store dashboard) are driven through Windows UI Automation (NexusWindows) when a
