@@ -8,6 +8,16 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.40.0] - 2026-12-26
+
+### Fixed
+- Installs the NexusSystem 1.12.31 maintenance engine: a power cut, an AI app's settings that cannot be read or a slow
+  connection no longer stops the updates of the other products.
+- An installation that has succeeded is no longer shown as failed after 10 minutes because a program it started is still
+  running.
+
+## [1.12.31] - 2026-12-26
+
 ### Fixed
 - After a power cut that left the last receipt or a product's state file (`~\.nexus\status`) unreadable, the maintenance
   checks everything and writes them anew. Until now such a receipt failed the next run before any product was checked, and
@@ -1980,7 +1990,9 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.30...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.31...HEAD
+[app 1.0.40.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[1.12.31]: https://github.com/pironjulien/NexusSystem/compare/v1.12.30...v1.12.31
 [app 1.0.39.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [1.12.30]: https://github.com/pironjulien/NexusSystem/compare/v1.12.29...v1.12.30
 [app 1.0.38.0]: https://github.com/pironjulien/NexusSystem/commit/1d38843b5a599e7b4e28da160ff37ef7fda88453

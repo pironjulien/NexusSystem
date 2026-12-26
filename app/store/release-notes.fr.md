@@ -6,6 +6,14 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.40.0] - 2026-12-26
+
+### Corrigé
+- Installe le moteur de maintenance NexusSystem 1.12.31 : une coupure de courant, les réglages illisibles d'une appli d'IA
+  ou une connexion lente n'arrêtent plus la mise à jour des autres produits.
+- Une installation réussie n'est plus affichée en échec au bout de 10 minutes parce qu'un programme qu'elle a lancé tourne
+  encore.
+
 ## [app 1.0.39.0] - 2026-12-25
 
 ### Modifié
