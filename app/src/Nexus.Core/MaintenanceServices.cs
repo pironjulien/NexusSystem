@@ -248,7 +248,8 @@ public partial class MaintenanceServices(UserFolders folders)
     /// <summary>Between two attempts to put this engine back: an antivirus holds the file it is scanning for a while.</summary>
     public virtual TimeSpan RestorePause => TimeSpan.FromSeconds(5);
 
-    /// <summary>The published engine's whole first cycle, installers included, within the task's 30 minutes.</summary>
+    /// <summary>The published engine's whole first cycle, installers included: with its download before it
+    /// (<see cref="HttpRetry.DownloadLimit"/>), within the task's 30 minutes.</summary>
     public static readonly TimeSpan HandOverTimeout = TimeSpan.FromMinutes(25);
 
     /// <summary>A download that receives nothing for this long is given up (HttpRetry then tries it again).</summary>
@@ -256,7 +257,7 @@ public partial class MaintenanceServices(UserFolders folders)
 
     static async Task DownloadVerifiedAsync(string repository, string tag, string name, string file, string expected, CancellationToken cancel)
     {
-        var bytes = await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), (url, token) => HttpRetry.BytesAsync(Http.Value, url, StallTimeout, token), cancel).ConfigureAwait(false);
+        var bytes = await HttpRetry.DownloadAsync(Http.Value, new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), StallTimeout, HttpRetry.DownloadLimit, cancel).ConfigureAwait(false);
         if (!Convert.ToHexStringLower(SHA256.HashData(bytes)).Equals(expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for {name} of {repository} {tag}: the download is not the published file.");
         // The build provenance too, always and before the file exists on disk (Provenance: the release's own Sigstore
@@ -470,6 +471,14 @@ public partial class MaintenanceServices(UserFolders folders)
     /// </summary>
     public virtual string? MissingEngine(MaintenanceProduct product) =>
         EnginePointer(product) is { } pointed && EngineFileVersion(pointed) is null ? pointed : null;
+
+    /// <summary>Whether an installation of NexusWindows or NexusBrowser left its record, verified or not.</summary>
+    public bool HasInstallationRecord(MaintenanceProduct product) => product.Key switch
+    {
+        "windows" => File.Exists(Path.Combine(Folders.Nexus, "nexus-windows", "installation.json")),
+        "browser" => File.Exists(Path.Combine(Folders.LocalAppData, "NexusBrowser", "current.json")),
+        _ => false,
+    };
 
     /// <summary>
     /// Whether Logi Options+ really loaded this NexusKeypad version. Its files in place prove nothing: Logi Options+ 3.10

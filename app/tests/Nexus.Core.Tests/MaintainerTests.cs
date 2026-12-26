@@ -1812,6 +1812,90 @@ public class MaintainerTests
         Assert.Contains("after 2 bytes", error.Message);
     }
 
+    /// <summary>A server that closes the connection halfway through the body, the first <paramref name="broken"/> times.</summary>
+    sealed class BrokenBody(int broken) : HttpMessageHandler
+    {
+        public int Requests;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage { Content = new StreamContent(new Body(++Requests <= broken)) });
+
+        sealed class Body(bool breaks) : MemoryStream(new byte[1000])
+        {
+            public override bool CanSeek => false;
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+                breaks && Position == 500 ? throw new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely.")
+                    : base.ReadAsync(buffer[..Math.Min(buffer.Length, 500)], cancellationToken);
+        }
+    }
+
+    // A connection that drops in the middle of a file is a failed download: tried again, and never taken for an engine
+    // this PC refused (an IOException, which postponed it by a day under a false cause).
+    [Fact]
+    public async Task ADownloadCutHalfwayIsTriedAgainAndNeverRefusesTheEngine()
+    {
+        var pause = HttpRetry.Pause;
+        HttpRetry.Pause = TimeSpan.FromMilliseconds(1);
+        try
+        {
+            var url = new Uri("https://github.com/pironjulien/NexusSystem/releases/download/v1.0.0/fixture");
+            using var once = new BrokenBody(1);
+            using var recovering = new HttpClient(once);
+            Assert.Equal(1000, (await HttpRetry.DownloadAsync(recovering, url, TimeSpan.FromSeconds(30), HttpRetry.DownloadLimit, TestContext.Current.CancellationToken)).Length);
+            Assert.Equal(2, once.Requests);
+
+            using var always = new BrokenBody(int.MaxValue);
+            using var broken = new HttpClient(always);
+            var error = await Assert.ThrowsAsync<HttpRequestException>(() => HttpRetry.DownloadAsync(broken, url, TimeSpan.FromSeconds(30), HttpRetry.DownloadLimit, TestContext.Current.CancellationToken));
+            Assert.Equal(3, always.Requests);
+            Assert.Contains($"GET {url} failed after 3 attempts", error.Message);
+
+            using var profile = CodexProfile("");
+            var services = new FakeServices(profile.Folders) { EngineTag = "v1.6.37", EngineSha = new string('c', 64), PlacementFailure = error };
+            Assert.Equal(1, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+            Assert.Equal("failed", Status(profile).GetProperty("state").GetString());
+            Assert.False(Status(profile).TryGetProperty("refusedEngine", out var refused) && refused.ValueKind != JsonValueKind.Null);
+        }
+        finally { HttpRetry.Pause = pause; }
+    }
+
+    // The task stops at 30 minutes, the published engine's first cycle (25 minutes) included: the attempts share one limit.
+    [Fact]
+    public async Task ADownloadsAttemptsShareOneLimitThatLeavesTheNextEngineItsTime()
+    {
+        Assert.True(HttpRetry.DownloadLimit + MaintenanceServices.HandOverTimeout < TimeSpan.FromMinutes(30));
+        var url = new Uri("https://github.com/pironjulien/NexusSystem/releases/download/v1.0.0/fixture");
+        using var slow = new HttpClient(new SlowBody(200, TimeSpan.FromMilliseconds(50), stalls: false));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => HttpRetry.DownloadAsync(slow, url, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken));
+        Assert.Contains($"GET {url} failed: not finished within", error.Message);
+        // The caller's own cancellation stays one.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromMilliseconds(200));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HttpRetry.DownloadAsync(slow, url, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), stop.Token));
+    }
+
+    // An unverified installation and an unreadable configuration together: skipped without a word, the run said "success".
+    [Fact]
+    public async Task AnUnreadableConfigurationIsNeverSkippedInSilence()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Found = ["codex"] };
+        services.Installed.Clear();
+        profile.Write(@".nexus\nexus-windows\installation.json", "{}");
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var row = Assert.Single(Status(profile).GetProperty("products").EnumerateArray());
+        Assert.Equal(("windows", "failed"), (row.GetProperty("key").GetString(), row.GetProperty("state").GetString()));
+        Assert.Contains("codex: its configuration could not be read", row.GetProperty("message").GetString());
+        // NexusBrowser left no trace of an installation: no row, but the log names the AI app.
+        var log = File.ReadAllText(MaintenanceUpdates.ErrorLogPath(profile.Folders));
+        Assert.Contains("NexusBrowser", log);
+        Assert.Contains("codex: its configuration could not be read", log);
+
+        profile.Write(@"AppData\Local\NexusBrowser\current.json", "{}");
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(["windows", "browser"], Status(profile).GetProperty("products").EnumerateArray().Select(r => r.GetProperty("key").GetString()));
+    }
+
     [Fact]
     public async Task InstallerKeepsWindowsPowerShellModulesUnderAPowerShell7Parent()
     {

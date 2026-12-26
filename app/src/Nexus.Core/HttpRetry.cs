@@ -31,33 +31,52 @@ public static class HttpRetry
         }
     }
 
-    /// <summary>What one attempt at a file may take in all, however slowly it moves: three attempts stay within the task's 30 minutes.</summary>
-    static readonly TimeSpan DownloadLimit = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// What a file may take in all, its attempts and their pauses together: with the 25 minutes the published engine then
+    /// has for its first cycle (<see cref="MaintenanceServices.HandOverTimeout"/>), under the task's 30 minutes.
+    /// </summary>
+    public static readonly TimeSpan DownloadLimit = TimeSpan.FromMinutes(4);
+
+    /// <summary>A file, retried as <see cref="GetAsync"/> does, within <paramref name="limit"/> for all the attempts.</summary>
+    public static async Task<byte[]> DownloadAsync(HttpClient http, Uri url, TimeSpan stall, TimeSpan limit, CancellationToken cancel)
+    {
+        using var whole = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        whole.CancelAfter(limit);
+        try { return await GetAsync(url, (address, token) => BytesAsync(http, address, stall, token), whole.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException error) when (!cancel.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"GET {url} failed: not finished within {limit.TotalSeconds:0.#} s", error);
+        }
+    }
 
     /// <summary>
     /// A file's bytes. HttpClient's own timeout counts the whole body: 60 seconds for the 10 MB engine refused any
     /// connection under 1.5 Mbit/s, at every run. Here it covers the answer's headers only; then the download goes on as
-    /// long as it moves, and is given up after <paramref name="stall"/> without a byte.
+    /// long as it moves, and is given up after <paramref name="stall"/> without a byte. A connection that drops halfway is
+    /// an HttpRequestException, as from HttpClient's own methods: worth another attempt, and never taken for a file this
+    /// PC could not write (an IOException).
     /// </summary>
     public static async Task<byte[]> BytesAsync(HttpClient http, Uri url, TimeSpan stall, CancellationToken cancel)
     {
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        limit.CancelAfter(DownloadLimit);
-        using var body = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
         using var bytes = new MemoryStream();
         var buffer = new byte[81920];
+        using var body = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
         while (true)
         {
-            using var moving = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+            using var moving = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             moving.CancelAfter(stall);
             int read;
             try { read = await body.ReadAsync(buffer, moving.Token).ConfigureAwait(false); }
             catch (OperationCanceledException error) when (!cancel.IsCancellationRequested)
             {
-                var why = limit.IsCancellationRequested ? $"not finished within {DownloadLimit.TotalSeconds:0} s" : $"no data for {stall.TotalSeconds:0.#} s";
-                throw new TaskCanceledException($"the download stopped after {bytes.Length} bytes: {why}", error);
+                throw new TaskCanceledException($"the download stopped after {bytes.Length} bytes: no data for {stall.TotalSeconds:0.#} s", error);
+            }
+            catch (IOException error)
+            {
+                cancel.ThrowIfCancellationRequested();
+                throw new HttpRequestException($"the connection dropped after {bytes.Length} bytes: {error.Message}", error);
             }
             if (read == 0) break;
             bytes.Write(buffer, 0, read);

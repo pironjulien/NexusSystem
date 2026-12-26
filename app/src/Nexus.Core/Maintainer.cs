@@ -506,7 +506,12 @@ public sealed partial class Maintainer(MaintenanceServices services)
             catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
             {
                 // Nothing is inferred from what cannot be read, but it stops this product alone: the next ones may not use it.
-                if (installed is null && error is InvalidOperationException) continue;  // not installed: nothing to maintain
+                if (installed is null && error is InvalidOperationException && !services.HasInstallationRecord(product))
+                {
+                    // No trace of an installation: nothing to maintain, but what could not be read is said.
+                    services.Errors.Info($"Engine {services.ManagerVersion}: {product.Name} is not installed; {error.Message}");
+                    continue;
+                }
                 state.Products.Add(new MaintenanceRow { Key = product.Key, State = "failed", InstalledVersion = installed, Message = MaintenanceServices.Describe(error) });
                 services.WriteStatus(state);
                 continue;
