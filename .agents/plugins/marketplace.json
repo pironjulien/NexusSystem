@@ -38,7 +38,7 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusBrowser.git",
         "path": "plugin",
-        "ref": "v2.49.0"
+        "ref": "v2.50.0"
       },
       "policy": {
         "installation": "AVAILABLE",
