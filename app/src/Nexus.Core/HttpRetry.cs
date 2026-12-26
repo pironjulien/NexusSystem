@@ -31,6 +31,40 @@ public static class HttpRetry
         }
     }
 
+    /// <summary>What one attempt at a file may take in all, however slowly it moves: three attempts stay within the task's 30 minutes.</summary>
+    static readonly TimeSpan DownloadLimit = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// A file's bytes. HttpClient's own timeout counts the whole body: 60 seconds for the 10 MB engine refused any
+    /// connection under 1.5 Mbit/s, at every run. Here it covers the answer's headers only; then the download goes on as
+    /// long as it moves, and is given up after <paramref name="stall"/> without a byte.
+    /// </summary>
+    public static async Task<byte[]> BytesAsync(HttpClient http, Uri url, TimeSpan stall, CancellationToken cancel)
+    {
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(DownloadLimit);
+        using var body = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
+        using var bytes = new MemoryStream();
+        var buffer = new byte[81920];
+        while (true)
+        {
+            using var moving = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+            moving.CancelAfter(stall);
+            int read;
+            try { read = await body.ReadAsync(buffer, moving.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException error) when (!cancel.IsCancellationRequested)
+            {
+                var why = limit.IsCancellationRequested ? $"not finished within {DownloadLimit.TotalSeconds:0} s" : $"no data for {stall.TotalSeconds:0.#} s";
+                throw new TaskCanceledException($"the download stopped after {bytes.Length} bytes: {why}", error);
+            }
+            if (read == 0) break;
+            bytes.Write(buffer, 0, read);
+        }
+        return bytes.ToArray();
+    }
+
     /// <summary>Worth another attempt: no answer at all, a timeout (not a cancellation), a server error or a rate limit.
     /// A 404 or 403 answers the same way twice.</summary>
     public static bool Transient(Exception error, CancellationToken cancel) => error switch

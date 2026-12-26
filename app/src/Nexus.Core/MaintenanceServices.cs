@@ -143,7 +143,10 @@ public partial class MaintenanceServices(UserFolders folders)
     public virtual void WriteProductStatus(string key, string installed, string? published)
     {
         var path = Path.Combine(Folders.Nexus, "status", key + ".json");
-        var record = (File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null) ?? [];
+        JsonObject? kept = null;
+        try { if (File.Exists(path)) kept = JsonNode.Parse(File.ReadAllText(path)) as JsonObject; }
+        catch (JsonException) { /* cut short or zeroed by a power cut: written anew, it would fail this product at every run */ }
+        var record = kept ?? [];
         record["product"] = key;
         record["version"] = installed;
         record["latest"] = published;
@@ -248,9 +251,12 @@ public partial class MaintenanceServices(UserFolders folders)
     /// <summary>The published engine's whole first cycle, installers included, within the task's 30 minutes.</summary>
     public static readonly TimeSpan HandOverTimeout = TimeSpan.FromMinutes(25);
 
+    /// <summary>A download that receives nothing for this long is given up (HttpRetry then tries it again).</summary>
+    public static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
+
     static async Task DownloadVerifiedAsync(string repository, string tag, string name, string file, string expected, CancellationToken cancel)
     {
-        var bytes = await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), Http.Value.GetByteArrayAsync, cancel).ConfigureAwait(false);
+        var bytes = await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/{name}"), (url, token) => HttpRetry.BytesAsync(Http.Value, url, StallTimeout, token), cancel).ConfigureAwait(false);
         if (!Convert.ToHexStringLower(SHA256.HashData(bytes)).Equals(expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for {name} of {repository} {tag}: the download is not the published file.");
         // The build provenance too, always and before the file exists on disk (Provenance: the release's own Sigstore
@@ -341,10 +347,9 @@ public partial class MaintenanceServices(UserFolders folders)
         int code;
         using (var process = Process.Start(start) ?? throw new InvalidOperationException("powershell.exe did not start."))
         {
-            process.OutputDataReceived += (_, e) => Write(e.Data);
-            process.ErrorDataReceived += (_, e) => Write(e.Data);
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
+            // Read here rather than by BeginOutputReadLine: WaitForExitAsync would then also wait for the end of the output,
+            // which never comes when the installer leaves a process running with it (10 minutes, then a false failure).
+            Task[] written = [LinesAsync(process.StandardOutput, Write), LinesAsync(process.StandardError, Write)];
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             limit.CancelAfter(InstallerTimeout);
             try { await process.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
@@ -361,16 +366,23 @@ public partial class MaintenanceServices(UserFolders folders)
                 }
                 throw new TimeoutException($"The product installer {stopped} Installer output: {log}");
             }
-            process.WaitForExit();
             code = process.ExitCode;
-        }
-        lock (gate)
-        {
-            writer.WriteLine();
-            writer.WriteLine($"Exit code: {code}");
+            await Task.WhenAny(Task.WhenAll(written), Task.Delay(OutputGrace, cancel)).ConfigureAwait(false);
+            lock (gate)
+            {
+                writer.WriteLine();
+                writer.WriteLine($"Exit code: {code}");
+                closed = true;  // a process it left running may still write
+            }
         }
         return code;
     }
+
+    static Task LinesAsync(StreamReader reader, Action<string?> write) => Task.Run(async () =>
+    {
+        try { while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line) write(line); }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or OperationCanceledException) { /* closed with the process, its output already read */ }
+    });
 
     /// <summary>The installed version as the product's installer recorded it, checked against its files.</summary>
     public virtual string? InstalledVersion(MaintenanceProduct product)
@@ -638,8 +650,8 @@ public partial class MaintenanceServices(UserFolders folders)
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{Path.GetFileName(file)} did not start.");
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEndAsync();
+        var error = new ProcessText(process.StandardError);
+        var output = new ProcessText(process.StandardOutput);
         try
         {
             if (input is not null) process.StandardInput.Write(input);
@@ -650,16 +662,48 @@ public partial class MaintenanceServices(UserFolders folders)
         if (!process.WaitForExit(limit))
         {
             try { process.Kill(entireProcessTree: true); }
-            catch (Exception stop) when (stop is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already gone */ }
+            catch (Exception stop) when (stop is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* already gone, or not all of it could be stopped */ }
             process.WaitForExit();
+            Task.WaitAll([output.Ended, error.Ended], OutputGrace);
             var command = string.Join(' ', start.ArgumentList.Take(3));
             // What it said before it was stopped tells where it waited.
-            var said = Cause(output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult());
+            var said = Cause(output.Read(), error.Read());
             var last = said is null ? " It wrote nothing." : $" Its last output: {said}";
             throw new TimeoutException($"{Path.GetFileName(file)} {command} did not finish within {limit.TotalSeconds:0} s and was stopped.{last}");
         }
         process.WaitForExit();
-        return (process.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult());
+        Task.WaitAll([output.Ended, error.Ended], OutputGrace);
+        return (process.ExitCode, output.Read(), error.Read());
+    }
+
+    /// <summary>
+    /// How long the output of a program that has ended is still read. It normally ends with the program; a process it
+    /// left running shares it, and its end then never comes.
+    /// </summary>
+    static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(5);
+
+    /// <summary>A program's output as it comes, readable even when a process it left running keeps it open.</summary>
+    sealed class ProcessText
+    {
+        readonly StringBuilder text = new();
+
+        public ProcessText(StreamReader reader) => Ended = Task.Run(async () =>
+        {
+            var buffer = new char[4096];
+            try
+            {
+                while (await reader.ReadAsync(buffer).ConfigureAwait(false) is > 0 and var read)
+                    lock (text) text.Append(buffer, 0, read);
+            }
+            catch (Exception error) when (error is IOException or ObjectDisposedException or OperationCanceledException) { /* closed after the grace */ }
+        });
+
+        public Task Ended { get; }
+
+        public string Read()
+        {
+            lock (text) return text.ToString();
+        }
     }
 
     /// <summary>The end of a failed command's own explanation (its last error line, else its last output line), bounded.</summary>

@@ -85,7 +85,12 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     result = 0;
                     return 0;
                 }
-                previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders));
+                try { previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders)); }
+                catch (JsonException error)
+                {
+                    // Cut short or zeroed by a power cut: as with no receipt, everything is checked, and it is written anew.
+                    services.Errors.Error($"Engine {services.ManagerVersion}: the last receipt {MaintenanceUpdates.StatusPath(Folders)} was unreadable and is replaced", error);
+                }
                 state.Refused = RefusedBefore(previous);  // kept through runs that never reach the engine check (offline)
                 // Only a run that started after the last receipt was written can have ended without one.
                 if (vanished is not null && !(When(lockStart) is { } begun && (When(previous?.Text("checked_at")) is not { } written || begun > written)))
@@ -454,7 +459,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
                     // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
                     var routes = found.Where(ai => ai is "claude-code" or "codex" && product.Targets.Contains(ai) && !skip.Contains(ai))
-                        .Select(ai => Profile(product, ai)).Where(r => r.Route == "catalogue").ToList();
+                        .Select(ai => ReadProfile(product, ai)).Where(r => r.Route == "catalogue").ToList();
                     var before = Before(product.Key);
                     if (routes.Count == 0 || services.PluginsCurrent(product, routes, published)) { /* nothing late */ }
                     else if (CatalogueAlreadyRead(state, before, stamp))
@@ -491,9 +496,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 continue;
             }
 
-            var profiles = found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai)).Select(ai => Profile(product, ai)).ToList();
+            string? installed = null;
+            List<MaintenanceRoute> profiles;
+            try
+            {
+                installed = services.InstalledVersion(product);
+                profiles = found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai)).Select(ai => ReadProfile(product, ai)).ToList();
+            }
+            catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Nothing is inferred from what cannot be read, but it stops this product alone: the next ones may not use it.
+                if (installed is null && error is InvalidOperationException) continue;  // not installed: nothing to maintain
+                state.Products.Add(new MaintenanceRow { Key = product.Key, State = "failed", InstalledVersion = installed, Message = MaintenanceServices.Describe(error) });
+                services.WriteStatus(state);
+                continue;
+            }
             var active = profiles.Where(p => p.Route is not null and not "custom").ToList();
-            var installed = services.InstalledVersion(product);
             if (installed is null && active.Count == 0) continue;
             var row = new MaintenanceRow { Key = product.Key, InstalledVersion = installed, Profiles = profiles };
             try
@@ -779,6 +797,16 @@ public sealed partial class Maintainer(MaintenanceServices services)
         {
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(prefix + suffix)))
                 throw new InvalidOperationException($"A {product} development/test override is set; unattended maintenance will not execute it.");
+        }
+    }
+
+    /// <summary><see cref="Profile"/>, a configuration that cannot be read being named: the AI app, then the cause.</summary>
+    MaintenanceRoute ReadProfile(MaintenanceProduct product, string ai)
+    {
+        try { return Profile(product, ai); }
+        catch (Exception error) when (error is JsonException or CodexTomlException or IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"{ai}: its configuration could not be read, so {product.Name} was not updated through it ({MaintenanceServices.Describe(error)}).", error);
         }
     }
 

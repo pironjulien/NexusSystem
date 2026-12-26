@@ -8,6 +8,20 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- After a power cut that left the last receipt or a product's state file (`~\.nexus\status`) unreadable, the maintenance
+  checks everything and writes them anew. Until now such a receipt failed the next run before any product was checked, and
+  such a state file failed NexusRelay, NexusAndroid or NexusFree at every run for good.
+- An AI app's configuration that cannot be read (a typo, a file being rewritten) fails only the products it serves, with
+  a message naming that AI app. Until now it stopped the whole run at its first product, so the ones that do not use it
+  (NexusKeypad) were no longer updated.
+- A product installer, or an AI app's command, that ends while a process it started keeps running is no longer waited for:
+  its result counts at once. Until now a successful installer was stopped after 10 minutes and reported failed, and a
+  command could hold the run until Windows stopped the task at 30 minutes.
+- On a slow connection (under about 1.5 Mbit/s) the maintenance engine can be downloaded: a download is given up when it
+  receives nothing for 60 seconds, or after 5 minutes, instead of after 60 seconds in all. Until now every run failed
+  there, before any product was checked.
+
 ## [app 1.0.39.0] - 2026-12-25
 
 ### Changed

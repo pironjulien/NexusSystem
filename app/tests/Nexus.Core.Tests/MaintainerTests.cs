@@ -1705,6 +1705,113 @@ public class MaintainerTests
         Assert.DoesNotContain(System.Diagnostics.Process.GetProcessesByName("ping"), p => p.Id == id);
     }
 
+    // A power cut can leave a file just renamed into place full of zeros (Windows journals the rename, not the bytes).
+    // The receipt then failed the next run without checking anything, and a product's state file failed that product at
+    // every run for good: nothing ever rewrote it.
+    [Fact]
+    public async Task FilesAPowerCutLeftUnreadableAreReplacedNotFailedOn()
+    {
+        using var profile = CodexProfile("");
+        var services = new FakeServices(profile.Folders);
+        services.Installed.Clear();
+        services.Installed["free"] = "1.0.0";
+        services.Tags["NexusFree"] = "v1.0.0";
+        var zeros = new string('\0', 512);
+        profile.Write(@".nexus\status\nexussystem-update.json", zeros);
+        var record = profile.Write(@".nexus\status\free.json", zeros);
+        Assert.Equal(0, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal("success", Status(profile).GetProperty("state").GetString());
+        Assert.Equal("success", Row(profile).GetProperty("state").GetString());
+        Assert.Equal("1.0.0", JsonElement.Parse(File.ReadAllText(record)).GetProperty("version").GetString());
+        Assert.Contains("nexussystem-update.json", File.ReadAllText(MaintenanceUpdates.ErrorLogPath(profile.Folders)));
+    }
+
+    // One AI app's configuration that cannot be read (a typo, a file being rewritten) stopped the whole run at its first
+    // product, with a message that named neither the product nor the AI app: the ones that do not use it were never updated.
+    [Fact]
+    public async Task AnUnreadableConfigurationFailsItsProductsAloneAndIsNamed()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Found = ["codex"], Installed = { ["free"] = "1.0.0", ["keypad"] = "1.12.0" } };
+        (services.Tags["NexusFree"], services.Tags["NexusKeypad"]) = ("v1.0.0", "v1.12.1");
+        services.KeypadExit = 0;
+        KeypadLogged(profile, true, "1.12.1", DateTimeOffset.Now);
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var rows = Status(profile).GetProperty("products").EnumerateArray().ToDictionary(r => r.GetProperty("key").GetString()!);
+        Assert.Equal("failed", rows["windows"].GetProperty("state").GetString());
+        Assert.Contains("codex: its configuration could not be read", rows["windows"].GetProperty("message").GetString());
+        Assert.Equal("3.9.4", rows["windows"].GetProperty("installedVersion").GetString());
+        // Nothing is inferred from it: NexusWindows' installer did not run. NexusBrowser, not installed, is not mentioned.
+        Assert.DoesNotContain("NexusWindows", services.Downloads);
+        Assert.False(rows.ContainsKey("browser"));
+        Assert.Equal(("success", "1.12.1"), (rows["keypad"].GetProperty("state").GetString(), rows["keypad"].GetProperty("installedVersion").GetString()));
+    }
+
+    // A program that ends but leaves one of its own running (a service it started) shares its output with it: the end of
+    // that output never comes. The run waited for it until the task's 30 minutes, and an installer that had succeeded was
+    // stopped after 10 minutes and reported failed.
+    [Fact]
+    public async Task AProgramThatLeavesAnotherRunningIsNotWaitedForBeyondItsEnd()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var left = MaintenanceServices.Run(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            ["/c", "echo done& start /b ping.exe -n 40 127.0.0.1 2>nul& exit /b 4"], timeout: TimeSpan.FromMinutes(2));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(25), $"The command took {watch.Elapsed}.");
+        Assert.Equal(4, left.Code);
+        Assert.StartsWith("done", left.Output, StringComparison.Ordinal);
+
+        using var profile = new FakeProfile();
+        var services = new FakeServices(profile.Folders)
+        {
+            RealInstaller = profile.Write("leaving-installer.ps1", "$child = Start-Process ping.exe '-n 60 127.0.0.1' -NoNewWindow -PassThru\nWrite-Output \"child=$($child.Id)\"\nexit 0\n"),
+        };
+        var log = services.InstallerLogPath("fixture");
+        Assert.Equal(0, await services.RunInstallerAsync("Fixture maintenance", "", [], log, null, TestContext.Current.CancellationToken));
+        var text = File.ReadAllText(log);
+        Assert.Contains("Exit code: 0", text);
+        // What it left running is its own: never stopped.
+        using var child = System.Diagnostics.Process.GetProcessById(int.Parse(System.Text.RegularExpressions.Regex.Match(text, @"child=(\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.False(child.HasExited);
+        child.Kill();
+    }
+
+    /// <summary>A body that comes in small pieces, then ends or stalls.</summary>
+    sealed class SlowBody(int pieces, TimeSpan pause, bool stalls) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage { Content = new StreamContent(new Body(pieces, pause, stalls)) });
+
+        sealed class Body(int pieces, TimeSpan pause, bool stalls) : MemoryStream
+        {
+            int left = pieces;
+            public override bool CanSeek => false;
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                if (left == 0 && !stalls) return 0;
+                await Task.Delay(left == 0 ? Timeout.InfiniteTimeSpan : pause, cancellationToken);
+                left--;
+                buffer.Span[0] = 7;
+                return 1;
+            }
+        }
+    }
+
+    // The engine (over 10 MB) had 60 seconds in all: a connection under 1.5 Mbit/s never got it, and each run failed there
+    // before looking at any product. Only a download that no longer moves is given up.
+    [Fact]
+    public async Task ASlowDownloadIsLetFinishAndAStalledOneIsNot()
+    {
+        var url = new Uri("https://github.com/pironjulien/NexusSystem/releases/download/v1.0.0/fixture");
+        using var slow = new HttpClient(new SlowBody(8, TimeSpan.FromMilliseconds(250), stalls: false)) { Timeout = TimeSpan.FromSeconds(1) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow.GetByteArrayAsync(url, TestContext.Current.CancellationToken));
+        Assert.Equal(8, (await HttpRetry.BytesAsync(slow, url, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Length);
+
+        using var stalled = new HttpClient(new SlowBody(2, TimeSpan.FromMilliseconds(1), stalls: true));
+        var error = await Assert.ThrowsAsync<TaskCanceledException>(() => HttpRetry.BytesAsync(stalled, url, TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken));
+        Assert.True(HttpRetry.Transient(error, TestContext.Current.CancellationToken));
+        Assert.Contains("after 2 bytes", error.Message);
+    }
+
     [Fact]
     public async Task InstallerKeepsWindowsPowerShellModulesUnderAPowerShell7Parent()
     {

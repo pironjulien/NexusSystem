@@ -350,7 +350,7 @@ public partial class MaintenanceSetup(UserFolders folders)
         var release = $"https://github.com/{Owner}/NexusSystem/releases/download/{tag}";
         var manifest = await Http.Value.GetStringAsync(new Uri($"{release}/SHA256SUMS.txt"), cancel).ConfigureAwait(false);
         var expected = ReleaseRules.ExpectedSha256(manifest, name);
-        var bytes = await Http.Value.GetByteArrayAsync(new Uri($"{release}/{name}"), cancel).ConfigureAwait(false);
+        var bytes = await HttpRetry.GetAsync(new Uri($"{release}/{name}"), (url, token) => HttpRetry.BytesAsync(Http.Value, url, MaintenanceServices.StallTimeout, token), cancel).ConfigureAwait(false);
         if (!Convert.ToHexStringLower(SHA256.HashData(bytes)).Equals(expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for {name} of NexusSystem {tag}: the download is not the published file.");
         // Signed by NexusSystem's release workflow from this very tag, checked before the file exists on disk.
