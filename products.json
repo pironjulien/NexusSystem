@@ -182,6 +182,8 @@
         "fr": "Les commandes Administrateur et SYSTEM pour vos IA, sans invite UAC à chaque fois.",
         "en": "Administrator and SYSTEM commands for your AI apps, without a UAC prompt each time."
       },
+      "banner": "https://julienpiron.fr/nexusfree/assets/nexusfree-video-poster.webp",
+      "video": "https://media.julienpiron.fr/videos/nexusfree.h264.mp4",
       "rights": {
         "can": [
           { "fr": "Exécuter n'importe quelle commande avec tous les droits sur Windows, sans confirmation", "en": "Run any command with full rights over Windows, with no confirmation" },
