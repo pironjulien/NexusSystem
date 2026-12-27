@@ -32,9 +32,9 @@ and installer of the Nexus ecosystem: pick the products you want, à la carte.
 
 <table>
 <tr>
-<td width="33%">🖱️ <b>One click, the official installers</b><br>Tick the products you want; each one's own installer runs, with a ✓ / ✗ result per product and per AI app.</td>
+<td width="33%">🖱️ <b>One click, the official installers</b><br>Each product has a card with "Install with my AI": your AI app runs the official installer.</td>
 <td width="33%">📊 <b>Real state, 24-hour log</b><br>Follow each server's live state and the last 24 hours of what your AI apps did with it.</td>
-<td width="33%">🛑 <b>Emergency stop</b><br>One button pauses a tool's actions for two minutes.</td>
+<td width="33%">🛑 <b>Emergency stop</b><br><b>Ctrl+Alt+Shift+Esc</b> halts the desktop and browser tools for two minutes.</td>
 </tr>
 <tr>
 <td>🔒 <b>No account, no telemetry</b><br>The app only talks to GitHub, julienpiron.fr, the Microsoft Store, winget and 127.0.0.1.</td>
@@ -68,8 +68,9 @@ Claude Desktop, Codex, Antigravity).
 
 **Or the NexusSystem app (recommended).** Install it from the
 [Microsoft Store](https://apps.microsoft.com/detail/9NSH2P3QLWT1), or in PowerShell
-`winget install --id 9NSH2P3QLWT1 --source msstore`, open it, tick the products and click Install. The app and the AI
-guide run the same `get-nexus.ps1`. The app's own source (WinUI 3, .NET 11) is in [`app/`](app/README.md).
+`winget install --id 9NSH2P3QLWT1 --source msstore`, open it and click "Install with my AI" on the products you
+want. The app and the AI guide run the same `get-nexus.ps1`. The app's own source (WinUI 3, .NET 11) is in
+[`app/`](app/README.md).
 
 <details>
 <summary><b>Manual install (verified)</b></summary>
