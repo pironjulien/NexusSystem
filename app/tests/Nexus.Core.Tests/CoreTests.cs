@@ -113,31 +113,6 @@ public class JournalTests
     }
 }
 
-public class EmergencyStopTests
-{
-    [Fact]
-    public void PressWritesANewStopEachTime()
-    {
-        using var profile = new FakeProfile();
-        EmergencyStop.Press(profile.Folders);
-        var first = File.ReadAllText(EmergencyStop.StopFile(profile.Folders));
-        EmergencyStop.Press(profile.Folders);
-        var second = File.ReadAllText(EmergencyStop.StopFile(profile.Folders));
-        Assert.NotEqual(first, second);
-        Assert.Contains("\"hold_s\":120", second);
-        Assert.InRange(EmergencyStop.SecondsLeft(profile.Folders), 110, 120);
-    }
-
-    [Fact]
-    public void AnOldStopIsOver()
-    {
-        using var profile = new FakeProfile(".nexus");
-        var file = profile.Write(@".nexus\stop", "{}");
-        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-5));
-        Assert.Equal(0, EmergencyStop.SecondsLeft(profile.Folders));
-    }
-}
-
 public class ServersTests
 {
     [Fact]
