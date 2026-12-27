@@ -282,8 +282,8 @@ public class CatalogTests
         var events = Json(Folder(ClaudeCatalog, "nexus-relay"), "hooks/hooks.json")["hooks"]!.AsObject();
         var expected = new Dictionary<string, (string? Matcher, string Arguments)>
         {
-            // NexusRelay 1.21.0: the same hook also notes which conversation calls a reservation tool.
-            ["PreToolUse"] = ("^(Edit|Write|MultiEdit|NotebookEdit|mcp__(plugin_nexus-relay_)?nexus-relay__(reserve|release))$", "--edit-guard claude"),
+            // NexusRelay 1.24.0: the same hook also notes which conversation calls any relay tool, so an answer returns to it.
+            ["PreToolUse"] = ("^(Edit|Write|MultiEdit|NotebookEdit|mcp__(plugin_nexus-relay_)?nexus-relay__[a-z_]+)$", "--edit-guard claude"),
             ["PostToolUse"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["PostToolUseFailure"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["Stop"] = (null, "--edit-guard claude --finish-session"),
@@ -309,7 +309,7 @@ public class CatalogTests
         // NexusRelay 1.11.0: a second Stop hook wakes the host when a peer answers. It runs in the background and
         // exits 2 to rewake, so it has no "|| true".
         var rewake = Assert.Single(events["Stop"]!.AsArray()[1]!["hooks"]!.AsArray())!;
-        // NexusRelay 1.13.11: this hook can wait for up to 55 min, so it runs the versioned copy named by engine.txt
+        // NexusRelay 1.13.11: this hook can wait for hours (12 since 1.24.0), so it runs the versioned copy named by engine.txt
         // (never bin, which an update must be able to replace) and falls back to bin only without a pointer.
         var rewakeCommand = (string?)rewake["command"] ?? "";
         Assert.Contains("\"$HOME/.nexus/nexus-relay/engine.txt\"", rewakeCommand);
