@@ -78,7 +78,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
         {
             try
             {
-                if (AutoUpdateDisabled())
+                // "Check for updates" in the app: this run is due now. A mark that cannot be removed only makes the next one due too.
+                var requested = File.Exists(MaintenanceUpdates.RequestedPath(Folders));
+                try { File.Delete(MaintenanceUpdates.RequestedPath(Folders)); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* held: next time */ }
+                if (LocalSettings.AutoUpdateDisabled(Folders))
                 {
                     state.State = "disabled";
                     state.Message = "Automatic updates are disabled in nexussystem.json.";
@@ -102,7 +106,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 // the slack is due now, and a run not due says so in the history.
                 // Only an hourly receipt dates the next hourly check: a forced, current or handed-over run (its own
                 // receipt says so) must not postpone it. A receipt still "checking" is a run that died, never recent.
-                if (!force && !current && previous?.Text("mode") == "hourly" && previous?.Text("state") != "checking" &&
+                if (!force && !current && !requested && previous?.Text("mode") == "hourly" && previous?.Text("state") != "checking" &&
                     previous?.Text("nextCheckAt") is { } nextText &&
                     DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack)
                 {
@@ -399,12 +403,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
     /// <summary>What a deferred NexusBrowser activation waits on, as observed: unattested parts and the running versions.</summary>
     internal static string Blocker(LoadedEngines loaded) =>
         (loaded.Unknown ? "unattested;" : "") + string.Join(',', loaded.Running.Order(StringComparer.Ordinal));
-
-    bool AutoUpdateDisabled()
-    {
-        if (JsonFiles.Read(LocalSettings.FilePath(Folders)) is not { ValueKind: JsonValueKind.Object } choices) return false;
-        return choices.EnumerateObject().Any(p => p.Name.Equals("autoUpdate", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.False);
-    }
 
     async Task MaintainProductsAsync(MaintenanceReceipt state, JsonElement? previous, string work, CancellationToken cancel)
     {

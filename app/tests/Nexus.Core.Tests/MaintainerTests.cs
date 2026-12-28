@@ -2053,6 +2053,16 @@ public class MaintainerTests
         Assert.Equal("skipped", skipped[^1].GetProperty("state").GetString());
         Assert.Equal($"Not due (process {Environment.ProcessId}): the next check is at {next}; the last receipt (success) is kept. Exit code 0.",
             skipped[^1].GetProperty("message").GetString());
+
+        // "Check for updates" in the app: the same start checks everything, once, and stays an hourly run.
+        File.WriteAllText(MaintenanceUpdates.RequestedPath(profile.Folders), "");
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);
+        Assert.False(File.Exists(MaintenanceUpdates.RequestedPath(profile.Folders)));
+        Assert.Equal(("success", "hourly"), (Status(profile).GetProperty("state").GetString(), Status(profile).GetProperty("mode").GetString()));
+        downloads = services.Downloads.Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(downloads, services.Downloads.Count);
     }
 
     // Only the previous hourly run dates the next hourly check: a forced or current run (a hand-over included) wrote a

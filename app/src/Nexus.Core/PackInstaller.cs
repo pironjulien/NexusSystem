@@ -145,15 +145,13 @@ public sealed class PackInstaller(PackServices services)
     string CodexConfig() => File.Exists(Folders.CodexConfig) ? File.ReadAllText(Folders.CodexConfig) : "";
 
     /// <summary>The user's own skip list (~\.nexus\nexussystem.json); an unreadable file is reported and ignored.</summary>
-    List<string> LocalSkip()
+    IReadOnlyList<string> LocalSkip()
     {
         var file = LocalSettings.FilePath(Folders);
         if (!File.Exists(file)) return [];
         try
         {
-            if (JsonFiles.Read(file) is not { ValueKind: JsonValueKind.Object } settings || settings.Item("skip") is not { } skip) return [];
-            var items = skip.ValueKind == JsonValueKind.Array ? skip.EnumerateArray().ToList() : [skip];
-            return items.Where(i => i.ValueKind == JsonValueKind.String && i.GetString()!.Trim().Length > 0).Select(i => i.GetString()!.Trim().ToLowerInvariant()).ToList();
+            return LocalSettings.SkipNames(JsonFiles.Read(file));
         }
         catch (JsonException error)
         {

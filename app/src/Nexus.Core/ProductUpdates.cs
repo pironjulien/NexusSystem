@@ -76,11 +76,12 @@ public static class ProductUpdates
         }
     }
 
-    /// <summary>Installed already: it reports a state, or an AI app here declares it, or its device plugin is there.</summary>
+    /// <summary>Installed already: it reports a state, or an AI app here declares it, or its device plugin is there (a device
+    /// product's state alone says nothing: it outlives the plugin).</summary>
     public static bool IsInstalled(Product product, IReadOnlyList<AiApp> found, UserFolders folders) =>
         Products.StoreInstalled(product, folders) ||
         (product == Products.Windows && WindowsRuntime.ReadInstallation(folders) is not null) ||
-        Read(product, folders).Count > 0 || Declarations.DeviceInstalled(product, folders) ||
+        product.Device is null && Read(product, folders).Count > 0 || Declarations.DeviceInstalled(product, folders) ||
         found.Where(product.Targets.Contains).Any(app => Declarations.IsDeclared(product, app, folders));
 
     /// <summary>
@@ -97,7 +98,7 @@ public static class ProductUpdates
         return told.Where(said => said.Version is not null).OrderByDescending(said => said.At ?? DateTimeOffset.MinValue).Select(said => said.Version).FirstOrDefault();
     }
 
-    static string? OnThisPc(Product product, UserFolders folders)
+    internal static string? OnThisPc(Product product, UserFolders folders)
     {
         if (MaintenanceProduct.All.FirstOrDefault(maintained => maintained.Key == product.Key) is not { } known) return null;
         try { return new MaintenanceServices(folders).InstalledVersion(known); }
@@ -116,7 +117,7 @@ public static class ProductUpdates
     /// <summary>Prefer coordinated maintenance without changing the compatibility API used by older products.</summary>
     public static Task<UpdateRequest> RequestManagedAsync(Product product, UserFolders folders, HttpClient http, CancellationToken cancel = default) =>
         MaintenanceUpdates.Supports(product) && MaintenanceUpdates.IsInstalled(folders)
-            ? MaintenanceUpdates.RequestAsync(cancel) : RequestAsync(product, http, cancel);
+            ? MaintenanceUpdates.RequestAsync(folders, cancel) : RequestAsync(product, http, cancel);
 
     public static Task<UpdateRequest> RequestAsync(Product product, HttpClient http, CancellationToken cancel = default) => product.Key switch
     {

@@ -289,7 +289,7 @@ public sealed partial class ProductPage : UserControl
     FrameworkElement? Activity(Product product)
     {
         if (product.JournalFolder is null) return null;
-        var entries = Journal.Read(product, folders, DateTimeOffset.UtcNow.AddHours(-24), limit: 200);
+        var entries = Journal.Read(product, folders, DateTimeOffset.UtcNow.AddHours(-24));
         if (entries.Count == 0) return Ui.Body(Text.Get("NoActivity"), secondary: true);
         var (count, verified, failed, _) = Journal.Summarize(entries);
         var column = Ui.Column(10, Ui.Body(Text.Format("ActivitySummary", count, verified)));

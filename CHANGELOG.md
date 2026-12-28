@@ -8,6 +8,21 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- "Check for updates" really checks: less than an hour after the last hourly check, the maintenance it started did nothing.
+- "Check for updates" says "Everything is up to date" when nothing is late, and that updates are running when it has just started
+  them. It said the opposite in both cases.
+- Leaving the page during a Microsoft Store update no longer offers that update again while it is still being installed.
+- The Claude Desktop extension of NexusBrowser downloads again: its file had changed name. On an ARM64 PC, every product now gives
+  its ARM64 extension.
+- A Claude Desktop extension is saved only once its checksum and its build provenance are checked. When they could not be read, it
+  was saved unchecked.
+- NexusKeypad removed in Logi Options+ is shown as not installed, with its install button.
+- The number of actions in the last 24 hours is right on a busy day: it stopped at 200.
+- A Codex server whose address or command is followed by a comment is no longer shown as invalid.
+- Replacing an old direct Codex server by its plugin keeps your comments between it and the next section.
+- `"skip": "browser"` in `nexussystem.json`, a single name without brackets, is respected by the app and the maintenance too.
+
 ## [app 1.0.42.0] - 2026-12-28
 
 ### Fixed

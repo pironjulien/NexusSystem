@@ -202,20 +202,26 @@ public partial class MaintenanceServices(UserFolders folders)
         return document.RootElement.Text("tag_name") ?? throw new InvalidDataException($"{repository} has no published release.");
     }
 
-    static async Task<string> ManifestAsync(string repository, string tag, CancellationToken cancel) =>
+    protected virtual async Task<string> ManifestAsync(string repository, string tag, CancellationToken cancel) =>
         await HttpRetry.GetAsync(new Uri($"https://github.com/{Owner}/{repository}/releases/download/{tag}/SHA256SUMS.txt"), Http.Value.GetStringAsync, cancel).ConfigureAwait(false);
 
     /// <summary>A product's installer (get.ps1) of its latest release, checked against that release's checksums and
     /// its build provenance.</summary>
     public virtual async Task<PublishedFile> PublishedInstallerAsync(string repository, string work, CancellationToken cancel)
     {
-        var tag = await LatestTagAsync(repository, cancel).ConfigureAwait(false);
-        if (!ReleaseRules.InstallableTag().IsMatch(tag)) throw new InvalidDataException($"Unsupported release tag for {repository}.");
         var folder = Path.Combine(work, repository);
         Directory.CreateDirectory(folder);
-        var file = Path.Combine(folder, "get.ps1");
-        var expected = ReleaseRules.ExpectedSha256(await ManifestAsync(repository, tag, cancel).ConfigureAwait(false), "get.ps1");
-        await DownloadVerifiedAsync(repository, tag, "get.ps1", file, expected, cancel).ConfigureAwait(false);
+        return await PublishedAssetAsync(repository, "get.ps1", Path.Combine(folder, "get.ps1"), cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>A file of a product's latest release, written to <paramref name="file"/> only once checked against that
+    /// release's checksums and its build provenance.</summary>
+    public virtual async Task<PublishedFile> PublishedAssetAsync(string repository, string name, string file, CancellationToken cancel)
+    {
+        var tag = await LatestTagAsync(repository, cancel).ConfigureAwait(false);
+        if (!ReleaseRules.InstallableTag().IsMatch(tag)) throw new InvalidDataException($"Unsupported release tag for {repository}.");
+        var expected = ReleaseRules.ExpectedSha256(await ManifestAsync(repository, tag, cancel).ConfigureAwait(false), name);
+        await DownloadVerifiedAsync(repository, tag, name, file, expected, cancel).ConfigureAwait(false);
         return new PublishedFile(tag, tag[1..].Split('-')[0], file, expected);
     }
 

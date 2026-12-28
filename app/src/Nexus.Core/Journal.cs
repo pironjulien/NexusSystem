@@ -19,7 +19,7 @@ public static class Journal
 {
     public static readonly IReadOnlyList<string> Agents = ["claude", "codex", "antigravity"];
 
-    public static IReadOnlyList<JournalEntry> Read(Product product, UserFolders folders, DateTimeOffset since, int limit = 500)
+    public static IReadOnlyList<JournalEntry> Read(Product product, UserFolders folders, DateTimeOffset since)
     {
         if (product.JournalFolder is null) return [];
         var entries = new List<JournalEntry>();
@@ -37,7 +37,7 @@ public static class Journal
                 }
             }
         }
-        return entries.OrderByDescending(e => e.At).Take(limit).ToList();
+        return entries.OrderByDescending(e => e.At).ToList();
     }
 
     /// <summary>Summary of a list of entries: count, verified share, foreground uses.</summary>

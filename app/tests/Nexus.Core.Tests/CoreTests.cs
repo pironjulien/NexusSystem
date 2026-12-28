@@ -111,6 +111,18 @@ public class JournalTests
         Assert.Equal((3, 2, 1, 1), Journal.Summarize(entries));
         Assert.Equal("no element", entries[0].Error);
     }
+
+    // The app's summary of the last 24 hours counted a list already cut to its newest 200.
+    [Fact]
+    public void ABusyDayIsCountedWhole()
+    {
+        using var profile = new FakeProfile();
+        var now = DateTime.UtcNow;
+        var line = $"{{\"v\":1,\"ts\":\"{now:o}\",\"agent\":\"claude\",\"app\":\"a.exe\",\"action\":\"click\",\"issue\":\"✓\"}}\n";
+        profile.Write($@".nexus\journal\windows\claude\{now.ToString("yyyy-MM", CultureInfo.InvariantCulture)}.jsonl", string.Concat(Enumerable.Repeat(line, 997)));
+        Environment.SetEnvironmentVariable("NEXUS_JOURNAL_HOME", null);
+        Assert.Equal((997, 997, 0, 0), Journal.Summarize(Journal.Read(Products.Windows, profile.Folders, now.AddHours(-1))));
+    }
 }
 
 public class ServersTests
@@ -197,11 +209,13 @@ public class ProductsTests
     }
 
     [Fact]
-    public void KeypadStateFile()
+    public void KeypadStateFileAloneIsNotAnInstallation()
     {
+        // Removed in Logi Options+, which leaves the state: it was shown installed and up to date, with no button.
         using var profile = new FakeProfile();
         profile.Write(@".nexus\status\keypad.json", """{"product":"keypad","version":"1.0.0","state":"idle"}""");
-        Assert.True(Declarations.DeviceInstalled(Products.Keypad, profile.Folders));
+        Assert.False(Declarations.DeviceInstalled(Products.Keypad, profile.Folders));
+        Assert.False(ProductUpdates.IsInstalled(Products.Keypad, [], profile.Folders));
     }
 }
 
@@ -226,10 +240,52 @@ public class DesktopExtensionTests
     {
         var windows = DesktopExtension.For(Products.Windows)!;
         Assert.Equal("NexusWindows", windows.Repo);  // the single repository, not the archived NexusWindows-Claude
-        Assert.False(windows.Versioned);
         Assert.Null(DesktopExtension.For(Products.Relay));
         Assert.Null(DesktopExtension.For(Products.Keypad));
         Assert.Null(DesktopExtension.For(Products.Free));
+    }
+
+    [Theory]
+    [InlineData("browser", "nexus-browser-win-x64.mcpb", "nexus-browser-win-arm64.mcpb")]
+    [InlineData("windows", "nexus-windows-claude.mcpb", "nexus-windows-claude-arm64.mcpb")]
+    [InlineData("android", "nexus-android.mcpb", "nexus-android-arm64.mcpb")]
+    public void AsksForTheFileItsReleasePublishes(string product, string x64, string arm64)
+    {
+        var extension = DesktopExtension.For(Products.ByKey(product))!;
+        Assert.Equal((x64, arm64), (extension.Asset(arm64: false), extension.Asset(arm64: true)));
+    }
+
+    /// <summary>A release whose SHA256SUMS.txt is the given text, or cannot be read (null).</summary>
+    sealed class Release(UserFolders folders, string? sums) : MaintenanceServices(folders)
+    {
+        public override Task<string> LatestTagAsync(string repository, CancellationToken cancel) => Task.FromResult("v1.0.0");
+        protected override Task<string> ManifestAsync(string repository, string tag, CancellationToken cancel) =>
+            sums is null ? throw new HttpRequestException("503") : Task.FromResult(sums);
+    }
+
+    sealed class Verified(UserFolders folders) : MaintenanceServices(folders)
+    {
+        public override Task<PublishedFile> PublishedAssetAsync(string repository, string name, string file, CancellationToken cancel)
+        {
+            File.WriteAllText(file, repository + "/" + name);
+            return Task.FromResult(new PublishedFile("v1.0.0", "1.0.0", file, ""));
+        }
+    }
+
+    // Without a readable checksum the extension was saved all the same and announced as downloaded.
+    [Fact]
+    public async Task AnUncheckedExtensionIsRefusedAndTheFormerFileKept()
+    {
+        using var profile = new FakeProfile();
+        var extension = DesktopExtension.For(Products.Android)!;
+        var file = profile.Write(@".nexus\claude-desktop\nexus-android.mcpb", "former");
+        var cancel = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<HttpRequestException>(() => extension.DownloadAsync(new Release(profile.Folders, null), cancel));
+        await Assert.ThrowsAnyAsync<Exception>(() => extension.DownloadAsync(new Release(profile.Folders, $"{new string('b', 64)}  get.ps1\n"), cancel));
+        Assert.Equal("former", File.ReadAllText(file));
+        Assert.Equal(file, await extension.DownloadAsync(new Verified(profile.Folders), cancel));
+        Assert.StartsWith("NexusAndroid/nexus-android", File.ReadAllText(file));
+        Assert.Single(Directory.EnumerateFiles(DesktopExtension.Folder(profile.Folders)));
     }
 }
 
@@ -492,7 +548,7 @@ public class DeclarationStateTests
         profile.Write(@".codex\config.toml", string.Join("\n",
             "[mcp_servers.nexus-windows]", @"command = ""C:\nowhere\node.exe""", "",
             "[mcp_servers.nexus-android]", @"command = ""powershell.exe""", "[mcp_servers.nexus-android.env]", @"X = ""1""", "",
-            "[mcp_servers.nexus-relay]", @"url = ""http://127.0.0.1:16181/mcp""", "",
+            "[mcp_servers.nexus-relay]", @"url = ""http://127.0.0.1:16181/mcp#a""  # my relay", "",
             @"[plugins.""nexus-browser@nexus-plugins""]", "enabled = false"));
         var saved = Environment.GetEnvironmentVariable("CODEX_HOME");
         Environment.SetEnvironmentVariable("CODEX_HOME", Path.Combine(profile.Root, ".codex"));
@@ -506,6 +562,13 @@ public class DeclarationStateTests
         }
         finally { Environment.SetEnvironmentVariable("CODEX_HOME", saved); }
     }
+
+    [Theory]
+    [InlineData("\"a # b\"", "\"a # b\"")]
+    [InlineData("\"a # \\\" b\" \t# note \"x\"", "\"a # \\\" b\"")]
+    [InlineData("'a # b'  ", "'a # b'")]
+    [InlineData("'a' b", "'a' b")]
+    public void CodexCommentsAfterAStringAreNotPartOfIt(string value, string expected) => Assert.Equal(expected, CodexToml.WithoutComment(value));
 
     [Fact]
     public void AntigravityPluginTurnedOff()
@@ -592,6 +655,9 @@ public class LocalSettingsTests
         Assert.False(android.Offered(profile.Folders, LocalSettings.Read(profile.Folders)));
         Assert.True(DesktopExtension.For(Products.Browser)!.Offered(profile.Folders, LocalSettings.Read(profile.Folders)));
 
+        profile.Write(@".nexus\nexussystem.json", """{"skip": " Browser "}""");  // a single name, as the pack reads it
+        Assert.Equal(["browser"], LocalSettings.Read(profile.Folders).Skip);
+
         profile.Write(@".nexus\nexussystem.json", "{ not json");
         Assert.Same(LocalSettings.None, LocalSettings.Read(profile.Folders));
         Assert.Equal(Path.Combine(profile.Root, ".nexus", "nexussystem.json"), LocalSettings.FilePath(profile.Folders));
@@ -603,13 +669,5 @@ public class LocalSettingsTests
         using var profile = new FakeProfile();
         Assert.False(DesktopExtension.For(Products.Windows)!.Offered(profile.Folders, LocalSettings.None));
         Assert.Null(DesktopExtension.For(Products.Relay));
-    }
-
-    [Fact]
-    public void ExtensionChecksumComesFromItsReleaseList()
-    {
-        var sums = $"{new string('a', 64)}  nexus-android.mcpb\n{new string('b', 64)}  get.ps1\n";
-        Assert.Equal(new string('a', 64), DesktopExtension.ExpectedSha256(sums, "nexus-android.mcpb"));
-        Assert.Null(DesktopExtension.ExpectedSha256(sums, "nexus-browser.mcpb"));
     }
 }

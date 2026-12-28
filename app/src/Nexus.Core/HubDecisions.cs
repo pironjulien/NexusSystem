@@ -42,6 +42,13 @@ public static class HubDecisions
         storeFailed ? CheckOutcome.StoreFailed : waiting ? CheckOutcome.Waiting : unverified ? CheckOutcome.Unverified
         : started ? CheckOutcome.Started : CheckOutcome.UpToDate;
 
+    /// <summary>
+    /// The late products still to be asked for, and whether some of the others are being updated:
+    /// <paramref name="asked"/> holds the products whose update was just started.
+    /// </summary>
+    public static (IReadOnlyList<string> Waiting, bool Started) Late(IReadOnlyCollection<string> late, IReadOnlySet<string> asked) =>
+        (late.Where(key => !asked.Contains(key)).ToList(), late.Any(asked.Contains));
+
     /// <summary>A Store update counts once Windows has the published version, not when winget says so.</summary>
     public static StoreUpdate Store(bool succeeded, string? installed, string? published) =>
         !succeeded ? StoreUpdate.Failed

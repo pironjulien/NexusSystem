@@ -31,6 +31,8 @@ public static class MaintenanceUpdates
     /// <summary>The PowerShell worker of releases up to 1.6.54: it hands over to the engine at its next published update.</summary>
     public static string ScriptPath(UserFolders folders) => Path.Combine(Root(folders), "get-nexus.ps1");
     public static string StatusPath(UserFolders folders) => Path.Combine(folders.Nexus, "status", "nexussystem-update.json");
+    /// <summary>Left by the app when the user asks for updates: the next run is due whatever the last receipt says, then removes it.</summary>
+    public static string RequestedPath(UserFolders folders) => Path.Combine(Root(folders), "requested");
     /// <summary>One compact JSON line per finished run (history.jsonl, then history.1.jsonl past 1 MB).</summary>
     public static string HistoryPath(UserFolders folders) => Path.Combine(Root(folders), "history.jsonl");
     /// <summary>What a run could not record elsewhere: a start refused by the lock, a receipt it could not write.</summary>
@@ -123,13 +125,31 @@ public static class MaintenanceUpdates
         return start;
     }
 
-    public static async Task<UpdateRequest> RequestAsync(CancellationToken cancel = default)
+    /// <summary>
+    /// The products a requested run brings up to date: installed ones whose version it can verify, none when this PC's
+    /// settings turn automatic updates off, never a skipped one.
+    /// </summary>
+    public static IReadOnlySet<string> Covered(UserFolders folders)
+    {
+        try
+        {
+            if (LocalSettings.AutoUpdateDisabled(folders)) return new HashSet<string>();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return new HashSet<string>(); } // the run fails too
+        var settings = LocalSettings.Read(folders);
+        return MaintenanceProduct.All.Where(product => !settings.Skips(product.Key) && ProductUpdates.OnThisPc(product.Product, folders) is not null)
+            .Select(product => product.Key).ToHashSet();
+    }
+
+    public static async Task<UpdateRequest> RequestAsync(UserFolders folders, CancellationToken cancel = default)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             cancel.ThrowIfCancellationRequested();
+            // The task takes no argument: without this file, a run less than an hour after the last one checks nothing.
+            await File.WriteAllTextAsync(RequestedPath(folders), "", timeout.Token).ConfigureAwait(false);
             using var process = Process.Start(RequestCommand());
             if (process is null) return UpdateRequest.Unreachable;
             // Drain both pipes while Task Scheduler answers. Cancellation never terminates the maintenance task.
@@ -139,7 +159,7 @@ public static class MaintenanceUpdates
             await Task.WhenAll(output, error).ConfigureAwait(false);
             return process.ExitCode == 0 ? UpdateRequest.Started : UpdateRequest.Unreachable;
         }
-        catch (Exception error) when (error is Win32Exception or IOException or OperationCanceledException)
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             return UpdateRequest.Unreachable;
         }

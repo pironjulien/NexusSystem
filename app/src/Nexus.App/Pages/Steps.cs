@@ -234,7 +234,7 @@ static class Steps
 
     const string ChromeDownload = "https://www.google.com/chrome/";
 
-    // Claude Desktop's extension: downloaded (checked against its release's SHA256SUMS.txt when listed) into
+    // Claude Desktop's extension: downloaded (checksum and build provenance checked) into
     // ~\.nexus\claude-desktop, then shown in File Explorer; the user drops it on Claude Desktop (Settings > Extensions),
     // which asks for its own confirmation. The button always answers.
     static Border Desktop(Product product, DesktopExtension extension, UserFolders folders)
@@ -247,7 +247,7 @@ static class Steps
             download.IsEnabled = false;
             try
             {
-                var file = await extension.DownloadAsync(folders, Http);
+                var file = await extension.DownloadAsync(new MaintenanceServices(folders));
                 Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{file}\"") { UseShellExecute = false });
                 note.Text = Text.Format("Desktop.Saved", file);
             }

@@ -227,6 +227,15 @@ public static partial class CodexToml
     [GeneratedRegex(@"^""(?:[^""\\]|\\.)*""$")]
     private static partial Regex BasicString();
 
+    [GeneratedRegex(@"^(?<text>'[^']*'|""(?:[^""\\]|\\.)*"")[\t ]*(?:#.*)?$")]
+    private static partial Regex CommentedString();
+
+    /// <summary>
+    /// A string value without the spaces and comment after it. For reading only: <see cref="IsOwnedServer"/> keeps the
+    /// strict form, since a line the user commented is no longer the installer's to remove.
+    /// </summary>
+    public static string WithoutComment(string value) => CommentedString().Match(value) is { Success: true } match ? match.Groups["text"].Value : value;
+
     /// <summary>A one-line TOML string value; anything else is refused.</summary>
     public static string StringValue(string value)
     {
@@ -375,6 +384,11 @@ public static partial class CodexToml
         return false;
     }
 
+    /// <summary>A table up to its last value: the comments and blank lines after it may introduce the next one.</summary>
+    static int WrittenLength(string text, CodexServerTable table) =>
+        Lines().Matches(text.Substring(table.Index, table.Length)).Where(line => !BlankOrComment().IsMatch(line.Value.TrimEnd('\r', '\n')))
+            .Max(line => line.Index + line.Length);
+
     /// <summary>
     /// Removes only the direct declaration an official installer wrote for a server now served by this catalog's
     /// enabled plugin: its tables are cut out of the text, every other byte kept. A declaration that changed or belongs
@@ -391,7 +405,7 @@ public static partial class CodexToml
         if (PluginState(text, name) != "enabled" || !IsOwnedServer(text, name, folders))
             throw new InvalidOperationException($"{name}: direct Codex declaration changed or belongs to you; it was kept.");
         var updated = text;
-        foreach (var table in tables.OrderByDescending(t => t.Index)) updated = updated.Remove(table.Index, table.Length);
+        foreach (var table in tables.OrderByDescending(t => t.Index)) updated = updated.Remove(table.Index, WrittenLength(text, table));
         var backups = Path.Combine(folders.Nexus, "pack", "backups");
         Directory.CreateDirectory(backups);
         File.Copy(path, Path.Combine(backups, $"codex-config-{Guid.NewGuid():N}.toml"));

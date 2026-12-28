@@ -54,14 +54,14 @@ public static class Declarations
     }
 
     /// <summary>
-    /// A device product (NexusKeypad): the state its plugin writes when loaded (~\.nexus\status\keypad.json), else
-    /// one of its editions in the folder the Logitech plugin service loads: NexusKeypad (complete edition),
-    /// TrinitePad (Marketplace "AI Coding Agents", or a build from the sources), AiAgentsPc, PcDashboard.
+    /// A device product (NexusKeypad): one of its editions in the folder the Logitech plugin service loads: NexusKeypad
+    /// (complete edition), TrinitePad (Marketplace "AI Coding Agents", or a build from the sources), AiAgentsPc,
+    /// PcDashboard. Never the state it writes when loaded (~\.nexus\status\keypad.json): Logi Options+ removes the
+    /// plugin and leaves that file.
     /// </summary>
     public static bool DeviceInstalled(Product product, UserFolders folders)
     {
         if (product.Device is null) return false;
-        if (File.Exists(Path.Combine(folders.Nexus, "status", "keypad.json"))) return true;
         var plugins = Path.Combine(folders.LocalAppData, "Logi", "LogiPluginService", "Plugins");
         return KeypadEditions.Any(edition => Directory.Exists(Path.Combine(plugins, edition)));
     }
@@ -177,7 +177,7 @@ public static class Declarations
         {
             if (assignment.Path is not ["url"] and not ["command"]) continue;
             string value;
-            try { value = CodexToml.StringValue(assignment.Value); }
+            try { value = CodexToml.StringValue(CodexToml.WithoutComment(assignment.Value)); }
             catch (CodexTomlException) { continue; }
             if (assignment.Path[0] == "url" || CommandExists(value)) return DeclarationState.Declared;
         }

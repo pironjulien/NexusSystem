@@ -200,6 +200,8 @@ public class PackInstallerTests
         var output = Run(profile, only: ["windows"]).Output;
         Has(output, "NexusWindows  for Claude Code, Codex, Antigravity", "unknown name 'nonsense' ignored");
         HasNot(output, "NexusWindows  for Claude Code, Claude Desktop");
+        profile.Write(@".nexus\nexussystem.json", """{"skip": "claude-desktop"}""");
+        HasNot(Run(profile, only: ["windows"]).Output, "NexusWindows  for Claude Code, Claude Desktop");
         profile.Write(@".nexus\nexussystem.json", "{ not json");
         Has(Run(profile, only: ["windows"]).Output, "is not readable JSON: ignored", "NexusWindows  for Claude Code, Claude Desktop, Codex, Antigravity");
     }
@@ -422,13 +424,24 @@ public class PackInstallerTests
     public void CodexOnlyTheOwnedTableIsRemovedNeighboursKept()
     {
         const string prefix = "instructions = \"\"\"\n[plugins.\"nexus-android@nexus-plugins\"]\nenabled = false\n[mcp_servers.nexus-browser]\ncommand = \"docker\"\n\"\"\"\n\n";
-        const string owned = "[ mcp_servers . 'nexus-android' ] # original\ncommand = 'uvx'\nargs = ['--python','3.14','nexus-android']\n[other]\ntext = 'kept'\n[ plugins . 'nexus-android@nexus-plugins' ]\nenabled = true\n";
+        const string owned = "[ mcp_servers . 'nexus-android' ] # original\ncommand = 'uvx'\nargs = ['--python','3.14','nexus-android']\n\n# my own server\n#[mcp_servers.mine]\n[other]\ntext = 'kept'\n[ plugins . 'nexus-android@nexus-plugins' ]\nenabled = true\n";
         using var profile = CodexProfile(prefix + owned);
         Assert.True(CodexToml.IsOwnedServer(Config(profile), "nexus-android", profile.Folders));
         Assert.True(CodexToml.RemoveOwnedServer(profile.Folders, "nexus-android"));
-        Assert.Equal(prefix + "[other]\ntext = 'kept'\n[ plugins . 'nexus-android@nexus-plugins' ]\nenabled = true\n", Config(profile));
+        Assert.Equal(prefix + "\n# my own server\n#[mcp_servers.mine]\n[other]\ntext = 'kept'\n[ plugins . 'nexus-android@nexus-plugins' ]\nenabled = true\n", Config(profile));
         Assert.Single(Directory.EnumerateFiles(Path.Combine(profile.Root, @".nexus\pack\backups"), "codex-config-*.toml"));
         Assert.False(CodexToml.RemoveOwnedServer(profile.Folders, "nexus-android"));
+    }
+
+    // Read as declared by the app, but a line the user commented is no longer the installer's: never removed.
+    [Fact]
+    public void CodexCommentedDeclarationBelongsToTheUser()
+    {
+        const string config = "[mcp_servers.nexus-android]\ncommand = 'uvx' # mine\nargs = ['nexus-android']\n[plugins.\"nexus-android@nexus-plugins\"]\nenabled = true\n";
+        using var profile = CodexProfile(config);
+        Assert.False(CodexToml.IsOwnedServer(config, "nexus-android", profile.Folders));
+        Assert.Throws<InvalidOperationException>(() => CodexToml.RemoveOwnedServer(profile.Folders, "nexus-android"));
+        Assert.Equal(config, Config(profile));
     }
 
     [Fact]

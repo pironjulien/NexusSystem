@@ -46,6 +46,9 @@ An hourly run with nothing new only checks: the published versions, the public c
 last refresh) and the plugin files on disk. The AI apps' own plugin commands run when one of them changed, when a file
 is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run.
 
+"Check for updates" in the app starts the task and leaves `~\.nexus\nexussystem\maintenance\requested`: that run checks
+everything even less than an hour after the last one, then removes the file. It is still an hourly run, not a forced one.
+
 To request maintenance immediately, an agent runs the task's engine past its hourly pause, then waits for its exit
 code: `$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0]; (Start-Process $a.Execute -ArgumentList
 ("$($a.Arguments) --force".Trim()) -Wait -PassThru).ExitCode` (0 current, 2 pending, 1 failed). To read the latest

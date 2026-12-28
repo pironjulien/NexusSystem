@@ -29,6 +29,21 @@ public sealed class HubDecisionsTests
         Assert.Equal(CheckOutcome.StoreFailed, HubDecisions.Check(true, true, false, false));
     }
 
+    // The button counted any request as "started", even with nothing late, and named a product whose update it had just asked for.
+    [Fact]
+    public void ALateProductWaitsOnlyWhenItsUpdateWasNotJustAskedFor()
+    {
+        static CheckOutcome Said(string[] late, string[] asked)
+        {
+            var (waiting, started) = HubDecisions.Late(late, asked.ToHashSet());
+            return HubDecisions.Check(storeFailed: false, waiting.Count > 0, started, unverified: false);
+        }
+        Assert.Equal(CheckOutcome.UpToDate, Said([], ["windows", "browser"]));
+        Assert.Equal(CheckOutcome.Started, Said(["windows"], ["windows", "browser"]));
+        Assert.Equal(CheckOutcome.Waiting, Said(["windows"], []));
+        Assert.Equal(["android"], HubDecisions.Late(["windows", "android"], new HashSet<string> { "windows" }).Waiting);
+    }
+
     [Theory]
     [InlineData(false, "1.1.14.0", "1.1.15.0", StoreUpdate.Failed)]
     [InlineData(true, "1.1.14.0", "1.1.15.0", StoreUpdate.Unconfirmed)]

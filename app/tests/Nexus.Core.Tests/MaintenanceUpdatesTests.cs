@@ -89,9 +89,25 @@ public class MaintenanceUpdatesTests
     [Fact]
     public async Task CancellationBeforeRequestDoesNotStartMaintenance()
     {
+        using var profile = new FakeProfile(@".nexus\nexussystem\maintenance");
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
-        Assert.Equal(UpdateRequest.Unreachable, await MaintenanceUpdates.RequestAsync(cancel.Token));
+        Assert.Equal(UpdateRequest.Unreachable, await MaintenanceUpdates.RequestAsync(profile.Folders, cancel.Token));
+        Assert.False(File.Exists(MaintenanceUpdates.RequestedPath(profile.Folders)));
+    }
+
+    [Fact]
+    public void ARequestedRunCoversOnlyWhatMaintenanceUpdatesOnThisPc()
+    {
+        using var profile = new FakeProfile();
+        Assert.Empty(MaintenanceUpdates.Covered(profile.Folders));
+        profile.Write(@"AppData\Local\Logi\LogiPluginService\Plugins\NexusKeypad\metadata\LoupedeckPackage.yaml", "name: NexusKeypad\nversion: 1.12.7\n");
+        Assert.Equal(["keypad"], MaintenanceUpdates.Covered(profile.Folders));
+        foreach (var choices in new[] { """{"skip":["keypad"]}""", """{"skip":"keypad"}""", """{"autoUpdate":false}""", "{ cut" })
+        {
+            profile.Write(@".nexus\nexussystem.json", choices);
+            Assert.Empty(MaintenanceUpdates.Covered(profile.Folders));
+        }
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Nexus.Core;
@@ -8,14 +9,14 @@ namespace Nexus.Core;
 /// Desktop, which shows its own confirmation. Claude Desktop declares no .mcpb file association: opening the file would
 /// only ask Windows which app to use.
 /// </summary>
-public sealed record DesktopExtension(Product Product, string Repo, string Name, bool Versioned)
+public sealed record DesktopExtension(Product Product, string Repo, string Name)
 {
     public static DesktopExtension? For(Product product) => product.Key switch
     {
         // The single NexusWindows repository attaches the Claude profile's extension as nexus-windows-claude.mcpb.
-        "windows" => new(product, "NexusWindows", "nexus-windows-claude", Versioned: false),
-        "android" => new(product, "NexusAndroid", "nexus-android", Versioned: false),
-        "browser" => new(product, "NexusBrowser", "nexus-browser", Versioned: false),
+        "windows" => new(product, "NexusWindows", "nexus-windows-claude"),
+        "android" => new(product, "NexusAndroid", "nexus-android"),
+        "browser" => new(product, "NexusBrowser", "nexus-browser"),
         _ => null,
     };
 
@@ -30,6 +31,12 @@ public sealed record DesktopExtension(Product Product, string Repo, string Name,
 
     public string File(UserFolders folders) => Path.Combine(Folder(folders), Name + ".mcpb");
 
+    /// <summary>
+    /// The file its release publishes for this Windows. NexusBrowser names both architectures, the others only ARM64;
+    /// the extension's own name (its manifest) is the same everywhere.
+    /// </summary>
+    public string Asset(bool arm64) => Name + (Product.Key == "browser" ? arm64 ? "-win-arm64" : "-win-x64" : arm64 ? "-arm64" : "") + ".mcpb";
+
     /// <summary>Installed in Claude Desktop: a folder of its "Claude Extensions" whose manifest.json has this name.</summary>
     public bool IsInstalled(UserFolders folders) => AiApps.DesktopConfigFolders(folders).Any(config =>
     {
@@ -38,39 +45,24 @@ public sealed record DesktopExtension(Product Product, string Repo, string Name,
     });
 
     /// <summary>
-    /// The latest release's extension, saved under ~\.nexus\claude-desktop; returns its path. When the release's
-    /// SHA256SUMS.txt lists it, the bytes must match before anything is written.
+    /// The latest release's extension, saved under ~\.nexus\claude-desktop; returns its path. Checked as every other
+    /// Nexus download (checksum and build provenance): refused or unreachable, the file already there is kept.
     /// </summary>
-    public async Task<string> DownloadAsync(UserFolders folders, HttpClient http, CancellationToken cancel = default)
+    public async Task<string> DownloadAsync(MaintenanceServices services, CancellationToken cancel = default)
     {
-        var tag = await LatestTagAsync(cancel);
-        var asset = Versioned ? $"{Name}-{tag.TrimStart('v')}.mcpb" : Name + ".mcpb";
-        var release = $"https://github.com/pironjulien/{Repo}/releases/download/{tag}";
-        var bytes = await http.GetByteArrayAsync(new Uri($"{release}/{asset}"), cancel);
-        string? sums = null;
-        try { sums = await http.GetStringAsync(new Uri($"{release}/SHA256SUMS.txt"), cancel); }
-        catch (HttpRequestException) { /* a release without SHA256SUMS.txt */ }
-        if (sums is not null && ExpectedSha256(sums, asset) is { } expected &&
-            !Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).Equals(expected, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"{asset} does not match its release's SHA256SUMS.txt.");
-        Directory.CreateDirectory(Folder(folders));
-        await System.IO.File.WriteAllBytesAsync(File(folders), bytes, cancel);
-        return File(folders);
-    }
-
-    /// <summary>The hash a SHA256SUMS.txt gives for a file name, or null when it does not list it.</summary>
-    public static string? ExpectedSha256(string sums, string name) => sums.Split('\n')
-        .Select(line => System.Text.RegularExpressions.Regex.Match(line.Trim(), @"^([0-9a-fA-F]{64})\s+\*?(\S+)$"))
-        .Where(m => m.Success && m.Groups[2].Value == name).Select(m => m.Groups[1].Value).FirstOrDefault();
-
-    // The latest tag from the redirect of releases/latest (no GitHub API: its rate limit is per IP address).
-    async Task<string> LatestTagAsync(CancellationToken cancel)
-    {
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
-        using var http = new HttpClient(handler);
-        using var response = await http.GetAsync(new Uri($"https://github.com/pironjulien/{Repo}/releases/latest"), cancel);
-        var location = response.Headers.Location?.ToString() ?? throw new InvalidOperationException($"No latest release for {Repo}.");
-        return location[(location.LastIndexOf('/') + 1)..];
+        var file = File(services.Folders);
+        Directory.CreateDirectory(Folder(services.Folders));
+        var temporary = $"{file}.{Environment.ProcessId}.tmp";
+        try
+        {
+            await services.PublishedAssetAsync(Repo, Asset(RuntimeInformation.OSArchitecture == Architecture.Arm64), temporary, cancel).ConfigureAwait(false);
+            MaintenanceServices.Replace(temporary, file);
+        }
+        finally
+        {
+            System.IO.File.Delete(temporary);
+        }
+        return file;
     }
 
     static string? ManifestName(string path)

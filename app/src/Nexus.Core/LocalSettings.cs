@@ -23,15 +23,27 @@ public sealed record LocalSettings(IReadOnlyList<string> Skip)
         {
             var file = FilePath(folders);
             if (!File.Exists(file)) return None;
-            using var document = JsonDocument.Parse(File.ReadAllText(file), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("skip", out var skip) ||
-                skip.ValueKind != JsonValueKind.Array) return None;
-            return new(skip.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim().ToLowerInvariant())
-                .Where(s => s.Length > 0).Distinct().ToList());
+            return new(SkipNames(JsonFiles.Read(file)));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
             return None;
         }
+    }
+
+    /// <summary>The names under "skip", a list or a single one ({"skip": "browser"}), as the pack, the maintenance and the app all read them.</summary>
+    public static IReadOnlyList<string> SkipNames(JsonElement? settings)
+    {
+        if (settings?.Item("skip") is not { } skip) return [];
+        var items = skip.ValueKind == JsonValueKind.Array ? skip.EnumerateArray().ToList() : [skip];
+        return items.Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim().ToLowerInvariant())
+            .Where(s => s.Length > 0).Distinct().ToList();
+    }
+
+    /// <summary>"autoUpdate": false. An unreadable file throws: the maintenance changes nothing then.</summary>
+    public static bool AutoUpdateDisabled(UserFolders folders)
+    {
+        if (JsonFiles.Read(FilePath(folders)) is not { ValueKind: JsonValueKind.Object } choices) return false;
+        return choices.EnumerateObject().Any(p => p.Name.Equals("autoUpdate", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.False);
     }
 }
