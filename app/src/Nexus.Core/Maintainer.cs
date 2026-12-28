@@ -452,19 +452,30 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     if (!ReleaseRules.StableTag().IsMatch(tag)) throw new InvalidDataException("Invalid published version.");
                     var published = ReleaseRules.TagVersion(tag);
                     simple.PublishedVersion = published;
+                    var unreadable = new List<string>();
                     if (ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly))
                     {
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
                         // Its own AI apps only, none included: without a list, the installer configures every one it finds.
-                        var targets = string.Join(',', found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai) &&
-                            ReadProfile(product, ai).State is not ("missing" or "disabled")));
+                        // One that cannot be read is left out and said below: the engine is updated all the same.
+                        var targets = string.Join(',', found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai) && Configured(ai)));
+                        bool Configured(string ai)
+                        {
+                            try { return ReadProfile(product, ai).State is not ("missing" or "disabled"); }
+                            catch (InvalidOperationException error)
+                            {
+                                unreadable.Add(error.Message);
+                                return false;
+                            }
+                        }
                         installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, targets, cancel).ConfigureAwait(false);
                     }
                     simple.State = "success";
                     simple.Message = "Published version installed.";
                     if (product.Key == "keypad") CheckKeypadLoad(simple, installedOnly);
                     else services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
+                    if (unreadable.Count > 0) throw new InvalidOperationException(string.Join(' ', unreadable));
                     // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
                     // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
                     var routes = found.Where(ai => ai is "claude-code" or "codex" && product.Targets.Contains(ai) && !skip.Contains(ai))

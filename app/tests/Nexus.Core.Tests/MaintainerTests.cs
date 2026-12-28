@@ -1047,6 +1047,26 @@ public class MaintainerTests
         Assert.Equal(expected, services.RunInstallerTargets);
     }
 
+    // One AI app's configuration that cannot be read kept the engine of these products at its old version for all of them.
+    [Theory]
+    [InlineData("codex", "antigravity")]
+    [InlineData("antigravity", "codex")]
+    public async Task AnUnreadableAiAppNeverKeepsAnInstallerOnlyEngineOld(string unreadable, string other)
+    {
+        using var profile = CodexProfile(unreadable == "codex" ? "[plugins.\"nexus-relay@nexus-plugins\"\nenabled=true" : "[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        profile.Write(@".gemini\config\plugins\nexus-relay\plugin.json", "{}");
+        if (unreadable == "antigravity") profile.Write(@".gemini\config\plugins\nexus-relay\mcp_config.json", "{ not json");
+        var services = new FakeServices(profile.Folders) { Found = ["codex", "antigravity"] };
+        services.Installed.Clear();
+        services.Installed["relay"] = "1.21.0";
+        services.Tags["NexusRelay"] = "v1.21.1";
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal([other], services.RunInstallerTargets);
+        var row = Assert.Single(Status(profile).GetProperty("products").EnumerateArray());
+        Assert.Equal(("relay", "failed", "1.21.1"), (row.GetProperty("key").GetString(), row.GetProperty("state").GetString(), row.GetProperty("installedVersion").GetString()));
+        Assert.Contains($"{unreadable}: its configuration could not be read", row.GetProperty("message").GetString());
+    }
+
     [Fact]
     public async Task AVersionFileBeingReplacedFailsItsProductAlone()
     {
