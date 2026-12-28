@@ -39,6 +39,7 @@ public partial class App : Application
             return i >= 0 && i + 1 < argv.Length ? argv[i + 1] : null;
         }
         if (Option("--lang") is { } lang) Text.French = lang == "fr";
+        TakesPictures = Option("--capture") is not null;
         if (Option("--capture") is null && !argv.Contains("--quiet"))
         {
             instanceGate = new AppInstanceGate();
@@ -76,6 +77,9 @@ public partial class App : Application
         // responsive and capture fixtures never schedule real maintenance.
         if (Option("--capture") is null && !argv.Contains("--quiet")) _ = BootstrapMaintenanceAsync();
     }
+
+    /// <summary>--capture: pictures of a made-up profile, where nothing of the real PC may appear.</summary>
+    internal static bool TakesPictures { get; private set; }
 
     static async Task BootstrapMaintenanceAsync()
     {

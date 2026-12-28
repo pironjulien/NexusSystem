@@ -47,6 +47,11 @@ try {
     $junction = Join-Path $fixture 'junction'
     New-Item -ItemType Junction -Path $junction -Target $custom | Out-Null
     Assert-CaptureRefused $junction 'symbolic link or junction'
+    foreach ($pair in @(@('1.5.4', '1.5.3'), @('1.5.0', '1.4.0'), @('2.0.0', '1.0.0'))) {
+        $previous = Get-NexusPreviousVersion $pair[0]
+        if ($previous -ne $pair[1]) { throw "The version before $($pair[0]) was $previous, expected $($pair[1])." }
+        $script:checks++
+    }
     Write-Host "Capture output: $script:checks guard scenarios passed; no native capture or user data accessed."
 } finally {
     if (-not ([IO.Path]::GetFullPath($fixture)).StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -or

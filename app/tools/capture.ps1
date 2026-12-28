@@ -54,6 +54,12 @@ function Initialize-NexusCaptureOutput([string]$Path, [string]$ProjectRoot) {
         ConvertTo-Json | Set-Content -LiteralPath $approved.Marker -Encoding UTF8
     $approved.Path
 }
+function Get-NexusPreviousVersion([version]$Version) {
+    # The version just before this one, x.y.0 and x.0.0 included: always older, so that the update button shows.
+    if ($Version.Build -gt 0) { "$($Version.Major).$($Version.Minor).$($Version.Build - 1)" }
+    elseif ($Version.Minor -gt 0) { "$($Version.Major).$($Version.Minor - 1).0" }
+    else { "$($Version.Major - 1).0.0" }
+}
 function Initialize-NexusDemoProfile([string]$Root) {
     # A made-up user profile for the apps' pictures (milestone reports, Store listing): the four AI apps, the products
     # declared as the native installers and this catalog leave them, a day of journal lines on everyday apps. Nothing
@@ -79,17 +85,30 @@ function Initialize-NexusDemoProfile([string]$Root) {
         Write-DemoFile ".gemini\config\plugins\$plugin\plugin.json" '{}'
     }
     New-Item -ItemType Directory -Force (Join-Path $Root '.gemini\antigravity'), (Join-Path $Root 'AppData\Local\Logi\LogiPluginService\Plugins\NexusKeypad') | Out-Null
-    # The state each product writes about its own version (~\.nexus\status), as the released versions do.
-    $states = [ordered]@{
-        'windows-claude' = @('3.8.0', '3.8.0', 'NexusWindows 3.8.0 is up to date'); 'windows-codex' = @('3.8.0', '3.8.0', 'NexusWindows 3.8.0 is up to date')
-        'windows-antigravity' = @('3.8.0', '3.8.0', 'NexusWindows 3.8.0 is up to date')
-        'android' = @('0.21.0', '0.22.0', 'Version 0.22.0 is ready: it is used at the next start of your AI app.')
-        'browser' = @('2.32.0', '2.32.0', $null); 'relay' = @('1.9.0', '1.9.0', 'NexusRelay 1.9.0 is up to date')
+    # The state each product writes about its own version (~\.nexus\status), as the released versions do: the versions
+    # this catalog pins, so that the pictures never show products months behind (the Store listing did until
+    # 2026-12-28). NexusAndroid alone is one version late: the update button is part of what the pictures show.
+    $pinned = @{}
+    foreach ($plugin in (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..\..\.claude-plugin\marketplace.json') | ConvertFrom-Json).plugins) { $pinned[$plugin.name] = $plugin.version }
+    $states = [ordered]@{}
+    foreach ($edition in 'claude', 'codex', 'antigravity') {
+        $states["windows-$edition"] = @($pinned['nexus-windows'], $pinned['nexus-windows'], "NexusWindows $($pinned['nexus-windows']) is up to date")
     }
+    $android = $pinned['nexus-android']
+    $states['android'] = @((Get-NexusPreviousVersion $android), $android, "Version $android is ready: it is used at the next start of your AI app.")
+    $states['browser'] = @($pinned['nexus-browser'], $pinned['nexus-browser'], $null)
+    $states['relay'] = @($pinned['nexus-relay'], $pinned['nexus-relay'], "NexusRelay $($pinned['nexus-relay']) is up to date")
+    # NexusWindows' engine as its installer records it: without it, the app rightly says "Needs repair". The file is a
+    # text, never started: only its presence and its hash are read.
+    $fingerprint = 'ab' * 32
+    foreach ($file in ".nexus\nexus-windows\native\$fingerprint\NexusWindows.exe", '.nexus\nexus-windows\NexusWindows.exe') { Write-DemoFile $file 'demo' }
+    $executable = Join-Path $Root ".nexus\nexus-windows\native\$fingerprint\NexusWindows.exe"
+    Write-DemoFile '.nexus\nexus-windows\installation.json' ([ordered]@{ Schema = 2; Version = $pinned['nexus-windows']; NativeHash = $fingerprint
+        NativeExecutable = $executable; NativeArtifacts = @{ 'NexusWindows.exe' = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash } } | ConvertTo-Json -Compress)
     foreach ($name in $states.Keys) {
         $state = $states[$name]
         Write-DemoFile ".nexus\status\$name.json" ([ordered]@{ product = $name; version = $state[0]; latest = $state[1]; state = 'idle'
-            checked_at = '2026-10-26T08:00:00Z'; message = $state[2] } | ConvertTo-Json -Compress)
+            checked_at = [DateTime]::UtcNow.AddHours(-1).ToString('yyyy-MM-ddTHH:mm:ssZ'); message = $state[2] } | ConvertTo-Json -Compress)
     }
     $journals = [ordered]@{
         windows = @(40, @('notepad.exe|type', 'notepad.exe|key', 'mspaint.exe|click', 'explorer.exe|look', 'calculatorapp.exe|click', 'excel.exe|set', 'explorer.exe|launch'))

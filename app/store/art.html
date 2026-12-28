@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- NexusSystem's Microsoft Store art, around the official medallions (?icons=<icones/svg/hd>).
+     The hero takes nexus*-round.svg, the validated medallion without lettering: Microsoft forbids any text on that art.
+     ?art=hero 1920x1080 (16:9 super hero art), ?art=poster 720x1080, ?art=box 1080x1080.
+     Every art at twice the size, e.g.:
+     chrome-headless-shell --window-size=1920,1080 --force-device-scale-factor=2 --allow-file-access-from-files
+       --screenshot=<file.png> "file:///<this file>?art=hero&icons=file:///<folder>" -->
+<html lang="en"><meta charset="utf-8"><title>Store art</title>
+<style>
+@font-face{font-family:Brand;font-weight:700;src:local("Google Sans Flex Bold")}
+*{margin:0;box-sizing:border-box}
+body{width:100vw;height:100vh;overflow:hidden;position:relative;background:#06070f}
+body:before{content:"";position:absolute;inset:0;background:radial-gradient(60vmax 42vmax at 50% 38%,#12405c 0,#0b1c33 45%,transparent 75%)}
+svg,img,p{position:absolute}
+.core{left:50%;top:50%;transform:translate(-50%,-50%)}
+p{left:0;right:0;text-align:center;font:700 74px/1 Brand,"Segoe UI",sans-serif;letter-spacing:-.02em;color:#f3f8fc}
+</style>
+<script>
+const query = new URLSearchParams(location.search), art = query.get("art"), icons = query.get("icons");
+const icon = (name, size, x, y, kind = "mark") => { const i = new Image(size, size); i.src = icons + "/" + name + "-" + kind + ".svg"; i.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px`; document.body.append(i); };
+addEventListener("DOMContentLoaded", () => {
+  // C: the hero's center line, above the middle: the Store may lay its own text over the bottom third.
+  const W = innerWidth, H = innerHeight, C = 395;
+  if (art === "hero") {
+    const products = [["nexuswindows", "#5aa9ff"], ["nexusbrowser", "#b9a2ff"], ["nexusandroid", "#5fe08c"], ["nexusrelay", "#4ee0c2"], ["nexusfree", "#f0b13c"], ["nexuskeypad", "#ff7d9c"], ["nexuswpp", "#4be58b"]];
+    const at = products.map((p, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / products.length; return [W / 2 + Math.cos(a) * 690, C + Math.sin(a) * 285]; });
+    document.body.insertAdjacentHTML("beforeend", `<svg width="${W}" height="${H}" fill="none"><ellipse cx="${W / 2}" cy="${C}" rx="690" ry="285" stroke="#7fb6d8" stroke-opacity=".28" stroke-width="2"/>${at.map(([x, y], i) => `<line x1="${W / 2}" y1="${C}" x2="${x}" y2="${y}" stroke="${products[i][1]}" stroke-opacity=".75" stroke-width="3"/>`).join("")}</svg>`);
+    at.forEach(([x, y], i) => icon(products[i][0], 190, x, y, "round"));
+    icon("nexussystem", 330, W / 2, C, "round");
+  } else if (art === "poster") {
+    icon("nexussystem", 460, W / 2, 310);
+    document.body.insertAdjacentHTML("beforeend", `<p style="top:590px">NexusSystem</p>`);
+  } else icon("nexussystem", 700, W / 2, H / 2);
+});
+</script></html>

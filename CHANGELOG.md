@@ -33,6 +33,7 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - Claude Code used in the Claude app (Code tab) is recognised: NexusWindows says when it is in use there and when to restart it.
 - A PATH folder that your account may not list no longer stops the install or the updates of the Codex plugins.
 - The app no longer reads the whole NexusWindows engine again every few seconds while it is open.
+- A product's activity reads right when there is a single action or a single failure.
 
 ## [app 1.0.42.0] - 2026-12-28
 

@@ -1,7 +1,7 @@
 # Fiche Microsoft Store de l'appli NexusSystem
 
 Champs de Partner Center (Store listings), en français puis en anglais : la fiche en ligne reprend ce texte, mis à
-jour à chaque soumission. Captures : `dist/captures/` (1920 × 1080), choix plus bas.
+jour à chaque soumission. Captures : `dist/captures/` (1920 × 1117 : `-Size 1920x1080` plus la barre de titre), choix plus bas.
 
 ## Réglages hors fiche
 - **Nom réservé** : « NexusSystem », dans le Partner Center de Julien.
@@ -26,6 +26,9 @@ jour à chaque soumission. Captures : `dist/captures/` (1920 × 1080), choix plu
 
 **Description**
 
+Nécessite au moins une IA installée sur le PC : Claude Code, Codex ou Antigravity. NexusRelay en demande deux,
+NexusKeypad demande Logi Options+, et NexusWpp fonctionne sans IA.
+
 NexusSystem est la boutique des outils Nexus : ils donnent à vos IA l'usage de votre PC, de votre téléphone et de
 Chrome, en arrière-plan, pendant que vous continuez à travailler.
 
@@ -33,8 +36,10 @@ Comme dans le Microsoft Store, chaque produit a sa carte : installé ou non, à 
 l'avoir. « Installer par l'IA » ouvre Claude Code ou Codex avec la demande déjà écrite : vous appuyez sur Entrée et
 votre IA installe le produit avec son installeur officiel (pour Antigravity, la demande est copiée et Antigravity
 s'ouvre). Un produit vendu sur un store s'obtient sur ce store. « Rechercher des mises à jour » vérifie tout d'un
-coup, et « Tout installer par l'IA » prépare tout ce qui manque. Une nouvelle version se voit d'un coup d'œil : un
-compteur sur « Mises à jour », un point sur le produit concerné et un bandeau en haut de l'accueil.
+coup, et « Tout installer par l'IA » prépare les produits IA qui manquent ou sont en retard et qui conviennent à votre
+PC. NexusFree, qui donne les droits administrateur, s'installe seulement depuis sa propre carte, et NexusWpp depuis le
+Microsoft Store. Une nouvelle version se voit d'un coup d'œil : un compteur sur « Mises à jour », un point sur le
+produit concerné et un bandeau en haut de l'accueil.
 
 La page de chaque produit montre sa présentation et sa vidéo, toujours à jour, et ce qu'il reste à faire sur votre
 PC (Chrome à relier, le débogage USB du téléphone), avec un bouton quand l'appli peut faire le clic à votre place.
@@ -67,8 +72,10 @@ Pas de compte, pas de publicité, pas de télémétrie.
 10. Sans compte, sans publicité, sans télémétrie.
 11. Une mise à jour disponible se voit d'un coup d'œil : compteur, point sur le produit et bandeau.
 12. Ce que vos IA ont fait avec chaque produit ces dernières 24 heures.
+13. Avant d'installer : ce que chaque produit peut faire sur votre PC, ce qu'il fait seulement avec votre accord et ce qu'il ne peut pas faire.
 
-**Mots-clés** (7 au plus) : IA, agent, MCP, Claude, Codex, Antigravity, automatisation
+**Mots-clés** (7 au plus, jamais le nom d'un produit d'un autre éditeur : règle 10.1.3 du Store) : IA, agent IA, MCP,
+serveur MCP, assistant IA, automatisation, computer use
 
 **Description courte** : La boutique des outils Nexus : vos IA utilisent votre PC, votre téléphone et Chrome, en
 arrière-plan.
@@ -77,6 +84,9 @@ arrière-plan.
 
 **Description**
 
+Requires at least one AI app on the PC: Claude Code, Codex or Antigravity. NexusRelay needs two of them, NexusKeypad
+needs Logi Options+, and NexusWpp works without any.
+
 NexusSystem is the store of the Nexus tools: they let your AI apps use your PC, your phone and Chrome, in the
 background, while you keep working.
 
@@ -84,8 +94,9 @@ As in the Microsoft Store, each product has its card: installed or not, up to da
 "Install with my AI" opens Claude Code or Codex with the request already written: you press Enter and your AI app
 installs the product with its official installer (for Antigravity, the request is copied and Antigravity opens). A
 product sold on a store is got from that store. "Get updates" checks everything at once, and "Install all with my AI"
-prepares whatever is missing. A new version is seen at a glance: a count on "Updates", a dot on the product and a
-banner at the top of the home page.
+prepares the AI products that are missing or out of date and fit your PC. NexusFree, which gives administrator rights,
+is installed only from its own card, and NexusWpp from the Microsoft Store. A new version is seen at a glance: a count
+on "Updates", a dot on the product and a banner at the top of the home page.
 
 Each product's page shows its presentation and its video, always up to date, and what is left to do on your PC (Chrome
 to pair, USB debugging on the phone), with a button whenever the app can make the click for you.
@@ -118,8 +129,9 @@ No account, no ads, no telemetry.
 10. No account, no ads, no telemetry.
 11. An available update is seen at a glance: a count, a dot on the product and a banner.
 12. What your AI apps did with each product in the last 24 hours.
+13. Before you install: what each product can do on your PC, what it does only with your agreement and what it cannot do.
 
-**Search terms**: AI, agent, MCP, Claude, Codex, Antigravity, automation
+**Search terms**: AI, AI agent, MCP, MCP server, AI assistant, automation, computer use
 
 **Short description**: The store of the Nexus tools: your AI apps use your PC, your phone and Chrome, in the
 background.
@@ -131,7 +143,18 @@ Thème sombre en premier, en français pour la fiche fr-FR et en anglais pour en
 3. `browser-<lang>-light.png` : NexusBrowser, en thème clair.
 4. `android-<lang>-dark.png` : NexusAndroid.
 5. `wpp-<lang>-dark.png` : un produit du Microsoft Store.
-6. `keypad-<lang>-dark.png` : NexusKeypad.
+6. `relay-<lang>-dark.png` : NexusRelay.
+
+À refaire quand l'accueil, les pages ou la liste des produits changent : jusqu'au 28/12/2026, la fiche montrait encore
+NexusAGYmail et NexusInDesign, retirés un mois plus tôt. Regarder chaque image avant l'envoi.
+
+## Visuels et vidéo
+- « 9:16 Poster art », « 1:1 Box art » et « 16:9 Super hero art » : `store/art.html` (la commande est dans le fichier),
+  avec les médaillons de `NexusCommunication/icones/svg`. Le visuel 16:9 prend ceux de `svg/hd/*-round.svg`, sans
+  lettrage : Microsoft y interdit tout texte, nom du produit compris. Sur le « Poster art », le texte reste au-dessus du
+  tiers bas, que le Store peut recouvrir.
+- Vidéo (« Trailer ») : `nexussystem-2027-launch.mp4` de NexusCommunication, 1920 × 1080, choisie pour le haut de la fiche
+  (le visuel 16:9 est alors obligatoire) ; vignette PNG 1920 × 1080 tirée de la vidéo.
 
 ## Notes pour la certification (anglais, champ « Notes for certification »)
 NexusSystem is a WinUI 3 desktop app (Windows App SDK, full trust). It is a catalog of the Nexus products (separate
@@ -143,18 +166,27 @@ Each product's page shows the product's own page of julienpiron.fr (WebView2); o
 How it stays inside the MSIX model, stated plainly:
 - No restricted capability other than runFullTrust; no unvirtualizedResources; nothing written to HKLM; no service or
   driver. The app installs no product itself: the user's AI app runs each product's official installer.
-- The app ships no script. It starts only these programs, each on a click of the user: NexusBrowser's own
-  Chrome-extension guide (guide-extension.ps1, installed by NexusBrowser, run with Windows PowerShell), winget to
-  update a Store product to the Store's current package or to install Git when the plugin catalog needs it, and
-  NexusSystem's maintenance task. When an older installation lacks it, or when its task is there without its engine, it installs NexusSystem's own maintenance engine
-  (NexusMaintenance.exe of the app's catalog release, checked against that release's SHA-256 list) under
-  %USERPROFILE%\.nexus and registers its per-user task through the Task Scheduler API; updates are then requested from
-  that existing task (schtasks /Run) or from a product's own local interface (127.0.0.1). The app shows the state the products report.
+- The app ships no script. Without a click, it starts only:
+  - schtasks.exe /Query at launch, to see whether NexusSystem's per-user maintenance task exists;
+  - "adb devices -l" every 5 seconds while the NexusAndroid page is open, only when adb is already on the PC, to show
+    whether a phone is connected (adb may start its own local server);
+  - NexusSystem's maintenance task, right after setting it up at launch (Windows then runs it at sign-in and every
+    hour). This happens only when NexusWindows or NexusBrowser is already installed without that task, or when the task
+    is there without its engine, and never when automatic updates are turned off. The app then downloads NexusSystem's own maintenance engine
+    (NexusMaintenance.exe of the app's catalog release, checked against that release's SHA-256 list and its build
+    provenance) under %USERPROFILE%\.nexus and registers its per-user task through the Task Scheduler API.
+- On a click of the user, it starts: the chosen AI app; Chrome on the NexusBrowser extension's pairing page; NexusBrowser's
+  own Chrome-extension guide (guide-extension.ps1, installed by NexusBrowser, run with Windows PowerShell); File Explorer
+  on a downloaded Claude Desktop extension (checksum and build provenance checked), which the user then adds in Claude
+  Desktop; winget, to update a Store product to the Store's current package; and that maintenance task (schtasks /Run),
+  or a product's own local interface (127.0.0.1), to request updates. The app shows the state the products report.
 - Uninstalling the app removes the app and its data; the products stay, and each one is removed as its page explains.
 
-Testing: no account or sign-in is needed. Without an AI app on the PC, the install buttons only copy the request and
-every page can still be opened. To try an install, install Claude Code, Codex or Antigravity first and open it once.
+Testing: no account or sign-in is needed. Without an AI app on the PC, "Install all with my AI" is disabled and each AI
+product shows what it needs instead of an install button (only NexusKeypad, when Logi Options+ is present, still offers
+to copy the request); NexusWpp keeps its Microsoft Store button and every page can still be opened. To try an install,
+install Claude Code, Codex or Antigravity first, open it once, then restart NexusSystem.
 runFullTrust: required by a packaged desktop app that reads the user's AI app configurations and starts NexusSystem's
 maintenance task.
 Network: GitHub (release feeds and the product list), julienpiron.fr (product pages), the Microsoft Store catalog
-and winget (Store products' current version, Git), and 127.0.0.1 (the products' local bridges). No telemetry, no ads, no account.
+and winget (Store products' current version and package), and 127.0.0.1 (the products' local bridges). No telemetry, no ads, no account.

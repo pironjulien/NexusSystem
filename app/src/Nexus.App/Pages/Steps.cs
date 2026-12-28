@@ -49,7 +49,9 @@ static class Steps
         }
     }
 
-    static string RelayProject(UserFolders folders) => Path.Combine(folders.Home, ".nexus", "relay", "codex-projet");
+    // The pictures show a neutral path: their made-up profile lives in the real user's temporary folder.
+    static string RelayProject(UserFolders folders) =>
+        Path.Combine(App.TakesPictures ? @"C:\Users\you" : folders.Home, ".nexus", "relay", "codex-projet");
 
     // Relay's explicit Codex execution space: its folder is enough (NexusRelay 1.22.0).
     static bool RelaySpaceChosen(UserFolders folders)

@@ -19,6 +19,16 @@ public class RepositoryTests
         }
     }
 
+    // "1 n'ont pas abouti", "1 actions": a count that starts the sentence is wrong when it is 1; it comes after a colon.
+    [Theory]
+    [InlineData("ActivitySummary")]
+    [InlineData("ActivityFailed")]
+    public void ActivityCountsReadRightWithOne(string key)
+    {
+        var text = File.ReadAllText(Path.Combine(Repository.Root, "app", "src", "Nexus.App", "Text.cs"));
+        Assert.Matches(@"\[""" + key + @"""\] = \(""[^""{]+ : \{0\}[^""]*"",\s*""[^""{]+: \{0\}[^""]*""\)", text);
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]

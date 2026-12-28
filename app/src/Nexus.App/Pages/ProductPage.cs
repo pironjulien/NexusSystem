@@ -412,9 +412,10 @@ public sealed partial class ProductPage : UserControl
             // WMI and the products' own checks may take time: never block the UI, overlap refreshes or update an unloaded page.
             var (running, windows, phone) = await Task.Run(() =>
             {
-                var processes = Servers.Find().Where(s => s.Product == product).ToList();
+                // The pictures show the made-up profile alone: never this PC's own processes nor its phone.
+                var processes = App.TakesPictures ? [] : Servers.Find().Where(s => s.Product == product).ToList();
                 var installation = product == Products.Windows ? WindowsRuntime.ReadInstallation(folders) : null;
-                var device = product == Products.Android ? SetupChecks.ReadPhone(folders) : null;
+                var device = product != Products.Android ? null : App.TakesPictures ? new Phone(PhoneState.Connected, "Pixel 10") : SetupChecks.ReadPhone(folders);
                 return (processes, installation, device);
             }, lifetime.Token);
             var bridge = product == Products.Browser
