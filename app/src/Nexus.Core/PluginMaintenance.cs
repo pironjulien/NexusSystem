@@ -355,7 +355,8 @@ public static partial class PluginMaintenance
             var engine = Path.Combine(folder, "codex.exe");
             if (File.Exists(engine)) candidates.Add(engine);
             var package = Path.Combine(folder, "node_modules", "@openai", "codex");
-            if (Directory.EnumerateFiles(folder, "codex.*").Any() && Directory.Exists(package))
+            // The package first: a PATH folder this account may not list (administrators only) must not stop the search.
+            if (Directory.Exists(package) && Directory.EnumerateFiles(folder, "codex.*").Any())
                 candidates.AddRange(Directory.EnumerateFiles(package, "codex.exe", SearchOption.AllDirectories));
         }
         try

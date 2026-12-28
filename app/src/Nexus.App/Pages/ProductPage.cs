@@ -368,6 +368,8 @@ public sealed partial class ProductPage : UserControl
                 };
                 core.NavigationCompleted += (_, e) =>
                 {
+                    // A link opened in the browser instead (NavigationStarting): the page is still there.
+                    if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                     failed.Visibility = e.IsSuccess ? Visibility.Collapsed : Visibility.Visible;
                     web.Visibility = e.IsSuccess ? Visibility.Visible : Visibility.Collapsed;
                 };
@@ -416,7 +418,7 @@ public sealed partial class ProductPage : UserControl
                 return (processes, installation, device);
             }, lifetime.Token);
             var bridge = product == Products.Browser
-                ? await BrowserBridge.StateAsync(folders, Http, lifetime.Token) : (BridgeState?)null;
+                ? await BrowserBridge.StateAsync(folders, Http, cancel: lifetime.Token) : (BridgeState?)null;
             if (lifetime.IsCancellationRequested) return;
             var ais = AiApps.Find(folders);
             var installed = ProductUpdates.IsInstalled(product, ais, folders);

@@ -9,9 +9,10 @@ public enum BridgeState
 {
     /// <summary>No bridge token: NexusBrowser is not installed.</summary>
     NotInstalled,
-    /// <summary>The bridge does not answer on 127.0.0.1:9225 (its task "NexusBrowser Bridge" starts it at sign-in).</summary>
+    /// <summary>The bridge does not answer on 127.0.0.1:9225 although Chrome runs, or answers wrongly.</summary>
     Offline,
-    /// <summary>The bridge answers, but Chrome itself is closed. This is idle, not a pairing failure.</summary>
+    /// <summary>Chrome itself is closed, the bridge running or not (its task "NexusBrowser Bridge" starts it on demand,
+    /// never at sign-in). This is idle, not a pairing failure.</summary>
     BrowserClosed,
     /// <summary>The bridge runs, the Chrome extension is not connected (not loaded, or not paired).</summary>
     Waiting,
@@ -34,8 +35,9 @@ public static class BrowserBridge
 
     public static string? Token(UserFolders folders) => File.Exists(TokenFile(folders)) ? File.ReadAllText(TokenFile(folders)).Trim() : null;
 
-    public static async Task<BridgeState> StateAsync(UserFolders folders, HttpClient http, CancellationToken cancel = default)
+    public static async Task<BridgeState> StateAsync(UserFolders folders, HttpClient http, Func<bool>? chromeRunning = null, CancellationToken cancel = default)
     {
+        chromeRunning ??= ChromeRunning;
         if (Token(folders) is not { } token) return BridgeState.NotInstalled;
         try
         {
@@ -48,8 +50,12 @@ public static class BrowserBridge
                 !clients.TryGetInt32(out var count) || count < 0) return BridgeState.Offline;
             if (count > 0) return BridgeState.Connected;
             var running = status.RootElement.TryGetProperty("chrome_running", out var chrome) &&
-                chrome.ValueKind is JsonValueKind.True or JsonValueKind.False ? chrome.GetBoolean() : ChromeRunning();
+                chrome.ValueKind is JsonValueKind.True or JsonValueKind.False ? chrome.GetBoolean() : chromeRunning();
             return running ? BridgeState.Waiting : BridgeState.BrowserClosed;
+        }
+        catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConnectionError)
+        {
+            return chromeRunning() ? BridgeState.Offline : BridgeState.BrowserClosed;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
         {

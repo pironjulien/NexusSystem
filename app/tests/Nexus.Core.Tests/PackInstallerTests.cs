@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Nexus.Core;
 using Xunit;
@@ -113,6 +115,31 @@ sealed class FakePack(UserFolders folders, CapturedOutput output) : PackServices
 [Collection("bridge")]
 public class PackInstallerTests
 {
+    // A PATH folder that exists but that this account may not list, such as one kept for administrators.
+    [Fact]
+    public void APathFolderThatCannotBeListedDoesNotStopTheCodexSearch()
+    {
+        using var profile = new FakeProfile("closed");
+        var closed = new DirectoryInfo(Path.Combine(profile.Root, "closed"));
+        var refusal = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var security = closed.GetAccessControl();
+        security.AddAccessRule(refusal);
+        closed.SetAccessControl(security);
+        var saved = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", closed.FullName + ";" + saved);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => closed.EnumerateFiles().Any());
+            Assert.Null(Record.Exception(() => PluginMaintenance.CodexCli(profile.Folders)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", saved);
+            security.RemoveAccessRule(refusal);
+            closed.SetAccessControl(security);
+        }
+    }
+
     static (int Code, string Output, FakePack Pack) Run(FakeProfile profile, string[]? only = null, string[]? skip = null, bool dryRun = true,
         Action<FakePack>? setup = null, string catalog = "test/local-catalog")
     {

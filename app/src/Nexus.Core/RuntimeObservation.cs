@@ -22,7 +22,7 @@ public static partial class RuntimeObservation
     private static partial Regex ElectronChild();
 
     [GeneratedRegex(@"\\Claude-Data\\anthropicpbc\.claude_[a-z0-9]+\\claude-code\\\d+\.\d+\.\d+\\[a-f0-9]{12,64}\\claude\.exe$", RegexOptions.IgnoreCase)]
-    private static partial Regex DesktopCodeEngine();
+    internal static partial Regex DesktopCodeEngine();
 
     [GeneratedRegex(@"^\d+\.\d+\.\d+$")]
     private static partial Regex Semantic();

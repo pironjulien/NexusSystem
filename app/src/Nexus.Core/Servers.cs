@@ -113,9 +113,10 @@ public static class Servers
                 // Observed Store desktop image, including its Electron --type children. They never attest Code.
                 if (Regex.IsMatch(path, @"\\WindowsApps\\AnthropicPBC\.Claude_[^\\]+\\app\\Claude\.exe$", RegexOptions.IgnoreCase))
                     return (null, true);
-                // The native Claude CLI location is also used by AiApps.FindClaudeCli. An unknown claude.exe
-                // or a generic Electron child cannot be identified from its name or --agent profile alone.
-                if (path.EndsWith(@"\.local\bin\claude.exe", StringComparison.OrdinalIgnoreCase) &&
+                // The native Claude CLI location is also used by AiApps.FindClaudeCli; the desktop app's Code tab runs
+                // its own copy of Claude Code. An unknown claude.exe or a generic Electron child cannot be identified
+                // from its name or --agent profile alone.
+                if ((path.EndsWith(@"\.local\bin\claude.exe", StringComparison.OrdinalIgnoreCase) || RuntimeObservation.DesktopCodeEngine().IsMatch(path)) &&
                     !Regex.IsMatch(process.CommandLine, @"(?:^|\s)--type(?:=|\s)", RegexOptions.IgnoreCase)) return (AiApp.ClaudeCode, false);
                 return (null, false);
             }

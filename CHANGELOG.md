@@ -28,6 +28,11 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - Automatic updates go on after the PC's clock was wrong for a while, and when NexusKeypad is being replaced at the same moment.
 - The app's window opens at the right size on a screen set to 125 %, 150 % or more. It was too small to show a product's page.
 - `"skip": "browser"` in `nexussystem.json`, a single name without brackets, is respected by the app and the maintenance too.
+- A link clicked in a product's presentation opens in the browser and the presentation stays. A network error took its place.
+- NexusBrowser no longer shows a fault, with the advice to restart Windows, when Chrome is simply closed after a restart of the PC.
+- Claude Code used in the Claude app (Code tab) is recognised: NexusWindows says when it is in use there and when to restart it.
+- A PATH folder that your account may not list no longer stops the install or the updates of the Codex plugins.
+- The app no longer reads the whole NexusWindows engine again every few seconds while it is open.
 
 ## [app 1.0.42.0] - 2026-12-28
 

@@ -299,7 +299,7 @@ public class BrowserBridgeTests
         using var http = new HttpClient();
         var saved = Environment.GetEnvironmentVariable("NEXUS_BROWSER_TOKEN_FILE");
         Environment.SetEnvironmentVariable("NEXUS_BROWSER_TOKEN_FILE", null);
-        try { Assert.Equal(BridgeState.NotInstalled, await BrowserBridge.StateAsync(profile.Folders, http, TestContext.Current.CancellationToken)); }
+        try { Assert.Equal(BridgeState.NotInstalled, await BrowserBridge.StateAsync(profile.Folders, http, cancel: TestContext.Current.CancellationToken)); }
         finally { Environment.SetEnvironmentVariable("NEXUS_BROWSER_TOKEN_FILE", saved); }
     }
 
@@ -382,6 +382,20 @@ public class BrowserBridgeApiTests
         Assert.Equal(BridgeState.Connected, await WithBridge(true, 1, p => BrowserBridge.StateAsync(p.Folders, http), false));
         var legacy = await WithBridge(true, 0, p => BrowserBridge.StateAsync(p.Folders, http), null);
         Assert.Contains(legacy, new[] { BridgeState.Waiting, BridgeState.BrowserClosed });
+    }
+
+    // The bridge starts on demand: after a restart of the PC it is stopped until something needs it.
+    [Theory]
+    [InlineData(false, BridgeState.BrowserClosed)]
+    [InlineData(true, BridgeState.Offline)]
+    public async Task StoppedBridgeIsAFaultOnlyWhileChromeRuns(bool chrome, BridgeState expected)
+    {
+        using var http = new HttpClient();
+        Assert.Equal(expected, await WithBridge(true, 0, p =>
+        {
+            BrowserBridge.Api = "http://127.0.0.1:1"; // nothing listens there
+            return BrowserBridge.StateAsync(p.Folders, http, chromeRunning: () => chrome);
+        }));
     }
 
     [Fact]

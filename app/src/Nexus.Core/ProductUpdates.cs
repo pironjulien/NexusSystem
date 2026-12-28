@@ -80,9 +80,10 @@ public static class ProductUpdates
     /// product's state alone says nothing: it outlives the plugin).</summary>
     public static bool IsInstalled(Product product, IReadOnlyList<AiApp> found, UserFolders folders) =>
         Products.StoreInstalled(product, folders) ||
-        (product == Products.Windows && WindowsRuntime.ReadInstallation(folders) is not null) ||
         product.Device is null && Read(product, folders).Count > 0 || Declarations.DeviceInstalled(product, folders) ||
-        found.Where(product.Targets.Contains).Any(app => Declarations.IsDeclared(product, app, folders));
+        found.Where(product.Targets.Contains).Any(app => Declarations.IsDeclared(product, app, folders)) ||
+        // Last: it hashes the whole engine, and the pages ask every few seconds.
+        product == Products.Windows && WindowsRuntime.ReadInstallation(folders) is not null;
 
     /// <summary>
     /// The installed version: the one on this PC, as Windows (a Store package) or the product's own installation says it, checked

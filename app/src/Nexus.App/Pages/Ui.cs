@@ -162,15 +162,6 @@ static class Ui
         return grid;
     }
 
-    /// <summary>Short lines in a scrolling list (journal), compact like a log.</summary>
-    public static ScrollViewer Lines(IEnumerable<string> lines, double height)
-    {
-        var panel = new StackPanel { Spacing = 2 };
-        foreach (var line in lines)
-            panel.Children.Add(new TextBlock { Text = line, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, IsTextSelectionEnabled = true });
-        return new ScrollViewer { Content = panel, MaxHeight = height };
-    }
-
     public static StackPanel Column(double spacing, params UIElement[] children)
     {
         var panel = new StackPanel { Spacing = spacing };

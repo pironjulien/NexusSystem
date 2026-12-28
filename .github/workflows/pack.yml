@@ -150,19 +150,11 @@ jobs:
           if ($missed) { throw "Products not checked at their published version: $($missed -join ' | ')" }
           if ($run.ExitCode -eq 0 -and $status.state -eq 'success') { 'Checked: every product current.'; exit 0 }
           if ($run.ExitCode -ne 2 -or $status.state -ne 'pending') { throw "NexusMaintenance exit code $($run.ExitCode), state $($status.state)." }
-          # Pending (exit 2) passes only for the reasons below, each one a fact of a clean runner where no AI app and no
-          # Chrome run, so no running connection can attest the installed engine. Any other pending row fails.
+          # Pending (exit 2) passes only for NexusBrowser and the reason below, a fact of a clean runner where no Chrome
+          # runs. Any other pending row fails.
           $problems = foreach ($row in @($status.products | Where-Object state -eq 'pending')) {
             $current = $row.installedVersion -and $row.installedVersion -eq $row.publishedVersion
             switch ($row.key) {
-              'windows' {
-                # No AI app runs, so no NexusWindows engine runs under one: installed, nothing loaded, every route
-                # waiting for its host's first start.
-                $routes = @($row.profiles | Where-Object { $_.state -ne 'pending' -or $_.reason -ne 'No matching host-owned engine attestation; the existing session is preserved.' })
-                $engines = @(Get-CimInstance Win32_Process -Filter "Name = 'NexusWindows.exe'" | Where-Object CommandLine -match '--mcp')
-                if (-not $current -or @($row.loadedVersions).Count -or $routes -or $engines -or
-                    $row.message -ne 'Installed; no running connection has attested activation yet.') { "windows: $($row.message)" }
-              }
               'browser' {
                 # The daemon runs the installed engine (same version and fingerprint); only Chrome's NexusBrowser
                 # extension cannot answer, since no Chrome runs on the runner.
@@ -178,4 +170,4 @@ jobs:
           }
           $failed = @($status.products | Where-Object { $_.state -notin 'success', 'pending', 'kept' } | ForEach-Object { "$($_.key) $($_.state): $($_.message)" })
           if ($problems -or $failed) { throw "Not accepted: $((@($problems) + $failed) -join ' | ')" }
-          'Checked: pending only because no AI app or Chrome runs on this runner.'
+          'Checked: pending only because no Chrome runs on this runner.'

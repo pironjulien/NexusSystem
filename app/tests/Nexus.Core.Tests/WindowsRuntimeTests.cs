@@ -242,6 +242,8 @@ public class WindowsRuntimeTests
     [InlineData(@"C:\Program Files\WindowsApps\AnthropicPBC.Claude_4.29.0.0_x64__fnn82j28hfe8t\app\Claude.exe", " --type=renderer", true, false)]
     [InlineData(@"C:\Users\fixture\.local\bin\claude.exe", "", false, true)]
     [InlineData(@"C:\Users\fixture\.local\bin\claude.exe", " --type=utility", false, false)]
+    [InlineData(@"C:\Users\fixture\AppData\Local\Claude-Data\anthropicpbc.claude_fnn82j28hfe8t\claude-code\2.1.358\30b9c0b19dc4\claude.exe", "", false, true)]
+    [InlineData(@"C:\Users\fixture\AppData\Local\Claude-Data\anthropicpbc.claude_fnn82j28hfe8t\claude-code\2.1.358\30b9c0b19dc4\claude.exe", " --type=utility", false, false)]
     [InlineData(@"C:\unknown\claude.exe", "", false, false)]
     public void DesktopElectronAndNativeCodeCliAreDistinctHosts(string path, string options, bool desktop, bool code)
     {
