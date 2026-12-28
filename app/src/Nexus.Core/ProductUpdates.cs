@@ -84,14 +84,25 @@ public static class ProductUpdates
         found.Where(product.Targets.Contains).Any(app => Declarations.IsDeclared(product, app, folders));
 
     /// <summary>
-    /// The installed version as Windows (a Store package), maintenance, the shared Windows engine or the product itself
-    /// records it, or null.
+    /// The installed version: the one on this PC, as Windows (a Store package) or the product's own installation says it, checked
+    /// against its files; else the newest of what maintenance and the product wrote. An old maintenance report used to come
+    /// first, and an update made by hand was offered again.
     /// </summary>
-    public static string? InstalledVersion(Product product, UserFolders folders) =>
-        StoreApps.InstalledVersion(product)
-        ?? MaintenanceUpdates.Read(folders)?.Products.FirstOrDefault(item => item.Key == product.Key)?.InstalledVersion
-        ?? (product == Products.Windows ? WindowsRuntime.ReadInstallation(folders)?.Version : null)
-        ?? Read(product, folders).Select(state => state.Version).FirstOrDefault(version => version is not null);
+    public static string? InstalledVersion(Product product, UserFolders folders)
+    {
+        if ((StoreApps.InstalledVersion(product) ?? OnThisPc(product, folders)) is { } present) return present;
+        var report = MaintenanceUpdates.Read(folders);
+        var told = Read(product, folders).Select(state => (state.Version, At: state.CheckedAt))
+            .Prepend((Version: report?.Products.FirstOrDefault(item => item.Key == product.Key)?.InstalledVersion, At: report?.CheckedAt));
+        return told.Where(said => said.Version is not null).OrderByDescending(said => said.At ?? DateTimeOffset.MinValue).Select(said => said.Version).FirstOrDefault();
+    }
+
+    static string? OnThisPc(Product product, UserFolders folders)
+    {
+        if (MaintenanceProduct.All.FirstOrDefault(maintained => maintained.Key == product.Key) is not { } known) return null;
+        try { return new MaintenanceServices(folders).InstalledVersion(known); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; } // being replaced right now
+    }
 
     /// <summary>Whether an installed maintenance worker or a product-owned interface can accept a request.</summary>
     public static bool CanRequest(Product product, UserFolders folders) =>

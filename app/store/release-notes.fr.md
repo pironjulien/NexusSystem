@@ -6,6 +6,20 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.42.0] - 2026-12-28
+
+### Corrigé
+- « Tout installer par l'IA » ne demande plus NexusFree, qui donne des droits d'administrateur : il s'installe seulement depuis sa
+  propre carte. Une fois installé, le bouton le met à jour comme les autres.
+- « Tout est à jour » n'est dit que si toutes les versions publiées ont pu être lues. Sans réseau, l'appli nomme les produits
+  qu'elle n'a pas pu vérifier.
+- Un produit mis à jour à la main n'est plus proposé à nouveau : la version lue sur ce PC passe avant un ancien rapport de
+  maintenance.
+- Une demande confiée à votre IA est affichée comme prête à envoyer, et son bouton reste pour la rouvrir. Elle était affichée comme
+  une installation en cours pendant 15 minutes, envoyée ou non.
+- Une mise à jour de NexusWpp qui échoue, ou que Windows n'a pas encore prise, est signalée avec un bouton vers le Microsoft
+  Store, et ne compte comme faite qu'une fois la nouvelle version présente dans Windows.
+
 ## [app 1.0.41.0] - 2026-12-28
 
 ### Corrigé

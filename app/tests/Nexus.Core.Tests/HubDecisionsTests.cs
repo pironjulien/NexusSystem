@@ -1,0 +1,60 @@
+using System.Text.Json;
+using Xunit;
+
+namespace Nexus.Core.Tests;
+
+/// <summary>What the hub's buttons ask for and its messages say, on made-up states: no window, no network.</summary>
+public sealed class HubDecisionsTests
+{
+    [Fact]
+    public void InstallAllNeverAsksForAnOptInProductThatIsNotInstalled()
+    {
+        Assert.Equal(["windows", "browser"], HubDecisions.InstallAll([("windows", false, false), ("browser", true, true), ("relay", true, false), ("free", false, false)]));
+        // Everything else up to date: NexusFree alone used to be left to install.
+        Assert.Equal(["windows", "relay"], HubDecisions.InstallAll([("windows", true, false), ("relay", true, false), ("free", false, false)]));
+        // Declared by an AI app without its engine (an installation cut short): not named either.
+        Assert.Equal(["windows"], HubDecisions.InstallAll([("windows", true, false), ("free", true, false)]));
+        // Installed by the user's own choice: updated like the others.
+        Assert.Equal(["free"], HubDecisions.InstallAll([("windows", true, false), ("free", true, true)]));
+    }
+
+    [Fact]
+    public void UpToDateIsSaidOnlyWhenEveryPublishedVersionWasRead()
+    {
+        Assert.Equal(CheckOutcome.Unverified, HubDecisions.Check(storeFailed: false, waiting: false, started: false, unverified: true));
+        Assert.Equal(CheckOutcome.UpToDate, HubDecisions.Check(false, false, false, false));
+        Assert.Equal(CheckOutcome.Unverified, HubDecisions.Check(false, false, true, true)); // the task starts without a network too
+        Assert.Equal(CheckOutcome.Started, HubDecisions.Check(false, false, true, false));
+        Assert.Equal(CheckOutcome.Waiting, HubDecisions.Check(false, true, true, false));
+        Assert.Equal(CheckOutcome.StoreFailed, HubDecisions.Check(true, true, false, false));
+    }
+
+    [Theory]
+    [InlineData(false, "1.1.14.0", "1.1.15.0", StoreUpdate.Failed)]
+    [InlineData(true, "1.1.14.0", "1.1.15.0", StoreUpdate.Unconfirmed)]
+    [InlineData(true, null, "1.1.15.0", StoreUpdate.Unconfirmed)]
+    [InlineData(true, "1.1.15.0", "1.1.15.0", StoreUpdate.Updated)]
+    [InlineData(true, "1.1.16.0", "1.1.15.0", StoreUpdate.Updated)]
+    public void AStoreUpdateCountsOnceWindowsHasIt(bool succeeded, string? installed, string? published, StoreUpdate expected) =>
+        Assert.Equal(expected, HubDecisions.Store(succeeded, installed, published));
+
+    [Fact]
+    public void TheVersionOnThisPcComesBeforeAnOldReport()
+    {
+        using var profile = new FakeProfile();
+        void Report(string at) => profile.Write(@".nexus\status\nexussystem-update.json", JsonSerializer.Serialize(new
+        {
+            schema = 1, state = "success", checked_at = at, activationPending = false, retryable = false,
+            products = new[] { new { key = "keypad", installedVersion = "1.12.6", state = "current", profiles = Array.Empty<object>() }, new { key = "relay", installedVersion = "1.24.3", state = "current", profiles = Array.Empty<object>() } },
+        }));
+        Report("2026-12-20T10:00:00Z");
+        Assert.Equal("1.12.6", ProductUpdates.InstalledVersion(Products.Keypad, profile.Folders));
+        profile.Write(@"AppData\Local\Logi\LogiPluginService\Plugins\NexusKeypad\metadata\LoupedeckPackage.yaml", "name: NexusKeypad\nversion: 1.12.7\n");
+        Assert.Equal("1.12.7", ProductUpdates.InstalledVersion(Products.Keypad, profile.Folders));
+        // Without files to read, the newest of the two notes.
+        profile.Write(@".nexus\status\relay.json", """{"version":"1.24.4","state":"idle","checked_at":"2026-12-21T10:00:00Z"}""");
+        Assert.Equal("1.24.4", ProductUpdates.InstalledVersion(Products.ByKey("relay"), profile.Folders));
+        Report("2026-12-22T10:00:00Z");
+        Assert.Equal("1.24.3", ProductUpdates.InstalledVersion(Products.ByKey("relay"), profile.Folders));
+    }
+}

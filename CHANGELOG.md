@@ -8,6 +8,19 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.42.0] - 2026-12-28
+
+### Fixed
+- "Install all with my AI" no longer asks for NexusFree, which gives administrator rights: it is installed only from its own card.
+  Its updates are part of the button once it is installed.
+- "Everything is up to date" is said only when every published version could be read. Without a network, the app now names the
+  products it could not check.
+- A product updated by hand is no longer offered again: the version read on this PC comes before an older maintenance report.
+- A request handed to your AI app is shown as ready to send, and its button stays to open it again. It was shown as an installation
+  under way for 15 minutes, sent or not.
+- An update of NexusWpp that fails, or that Windows has not taken yet, is shown as a warning with a button to the Microsoft Store, and
+  counts as done only once Windows has the new version.
+
 ## [app 1.0.41.0] - 2026-12-28
 
 ### Fixed
@@ -2003,7 +2016,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   nexus-browser 2.10.0). CI on Windows.
 
 [Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.32...HEAD
-[app 1.0.41.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[app 1.0.42.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[app 1.0.41.0]: https://github.com/pironjulien/NexusSystem/commit/cd08d94f47cb67ccbd947e9519bc67e827ce7331
 [1.12.32]: https://github.com/pironjulien/NexusSystem/compare/v1.12.31...v1.12.32
 [app 1.0.40.0]: https://github.com/pironjulien/NexusSystem/commit/5c1736e480ee15749d4e2c6e5f7d25c6c9343a58
 [1.12.31]: https://github.com/pironjulien/NexusSystem/compare/v1.12.30...v1.12.31

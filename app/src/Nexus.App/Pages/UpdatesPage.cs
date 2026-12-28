@@ -65,7 +65,7 @@ public sealed partial class UpdatesPage : UserControl
     {
         shown = Signatures();
         rows.Children.Clear();
-        var views = Installed().OrderByDescending(view => view.UpdateAvailable || view.Pending).ToList();
+        var views = Installed().OrderByDescending(view => view.UpdateAvailable || view.Pending || view.Requested).ToList();
         if (views.Count == 0) rows.Children.Add(Ui.Body(Text.Get("Updates.None"), secondary: true));
         foreach (var view in views)
         {
@@ -89,7 +89,7 @@ public sealed partial class UpdatesPage : UserControl
             var open = new HyperlinkButton { Content = Text.Get("Updates.Open"), VerticalAlignment = VerticalAlignment.Center };
             var product = view.Product;
             open.Click += (_, _) => MainWindow.Instance?.Open(product);
-            UIElement action = Catalog.Action(view, found, Say) is { } button ? button : open;
+            UIElement action = Catalog.Action(view, found, Done) is { } button ? button : open;
             ((FrameworkElement)action).VerticalAlignment = VerticalAlignment.Center;
             ((FrameworkElement)action).HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn((FrameworkElement)action, 3);
@@ -98,7 +98,12 @@ public sealed partial class UpdatesPage : UserControl
         }
     }
 
-    void Say(string text) => Say(text, InfoBarSeverity.Success);
+    // A button's outcome, and at once its row: the message names the button to use next.
+    void Done(string text, InfoBarSeverity severity)
+    {
+        Say(text, severity);
+        Fill();
+    }
 
     void Say(string text, InfoBarSeverity severity)
     {
@@ -114,7 +119,7 @@ public sealed partial class UpdatesPage : UserControl
         Say(Text.Get("Updates.Checking"), InfoBarSeverity.Informational);
         try
         {
-            var (text, severity) = await Catalog.CheckUpdatesAsync(Catalog.Shown.Products, found, folders,
+            var (_, text, severity) = await Catalog.CheckUpdatesAsync(Catalog.Shown.Products, found, folders,
                 progress => { Say(progress, InfoBarSeverity.Informational); Fill(); }, lifetime.Token);
             if (lifetime.IsCancellationRequested) return;
             Fill();

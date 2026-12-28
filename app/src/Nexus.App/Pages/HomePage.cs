@@ -44,7 +44,7 @@ public sealed partial class HomePage : UserControl
         foreach (var app in found) aiLine.Children.Add(Ui.AiPill(app, declared: true, compact: true));
         if (found.Count == 0) aiLine.Children.Add(Ui.Body(Text.Get("NoAi")));
 
-        Catalog.HandOff(installAll, AllKeys, found, Say);
+        Catalog.HandOff(installAll, AllKeys, found, Done);
         installAll.IsEnabled = found.Count > 0;
 
         var see = new Button { Content = Text.Get("Updates.See"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
@@ -252,7 +252,7 @@ public sealed partial class HomePage : UserControl
         var state = Catalog.State(view);
         state.VerticalAlignment = VerticalAlignment.Center;
         bottom.Children.Add(state);
-        if (Catalog.Action(view, found, Say) is { } action)
+        if (Catalog.Action(view, found, Done) is { } action)
         {
             action.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(action, 1);
@@ -266,6 +266,13 @@ public sealed partial class HomePage : UserControl
         return Opens(face, product, on => face.Background = on ? Ui.Theme("SubtleFillColorSecondaryBrush") : new SolidColorBrush(Ui.Transparent));
     }
 
+    // A button's outcome, and at once its row: the message names the button to use next.
+    void Done(string text, InfoBarSeverity severity)
+    {
+        Say(text, severity);
+        if (Signatures() != shown) Fill();
+    }
+
     void Say(string text, InfoBarSeverity severity)
     {
         if (text.Length == 0) return;
@@ -274,14 +281,8 @@ public sealed partial class HomePage : UserControl
         notice.IsOpen = true;
     }
 
-    void Say(string text) => Say(text, InfoBarSeverity.Success);
-
-    /// <summary>Every AI product that fits this PC and is missing or out of date (all of them when none is).</summary>
-    IReadOnlyList<string> AllKeys()
-    {
-        var views = Catalog.Shown.Products.Where(product => product.Availability == Availability.Ready)
-            .Select(product => Catalog.Read(product, found, folders)).Where(view => view.Unfit is null).ToList();
-        var wanted = views.Where(view => !view.Installed || view.UpdateAvailable).ToList();
-        return (wanted.Count > 0 ? wanted : views).Select(view => view.Product.Key).ToList();
-    }
+    /// <summary>Every AI product that fits this PC and is missing or out of date (HubDecisions.InstallAll).</summary>
+    IReadOnlyList<string> AllKeys() => HubDecisions.InstallAll(Catalog.Shown.Products.Where(product => product.Availability == Availability.Ready)
+        .Select(product => Catalog.Read(product, found, folders)).Where(view => view.Unfit is null)
+        .Select(view => (view.Product.Key, view.Installed, view.UpdateAvailable)));
 }

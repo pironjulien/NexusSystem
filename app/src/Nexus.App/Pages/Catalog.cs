@@ -7,7 +7,7 @@ namespace Nexus.App.Pages;
 
 /// <summary>What the app shows of a product on this PC: installed or not, its version, the newest published one.</summary>
 sealed record ProductView(Product Product, bool Installed, string? Version, string? Latest, Unfit? Unfit, bool Pending = false,
-    PluginLoad? Load = null)
+    PluginLoad? Load = null, bool Requested = false, bool StoreFailed = false, bool Unread = false)
 {
     public bool UpdateAvailable => Installed && Version is not null && Latest is not null && ProductState.CompareVersions(Latest, Version) > 0;
 }
@@ -19,6 +19,8 @@ sealed record ProductView(Product Product, bool Installed, string? Version, stri
 static class Catalog
 {
     static readonly Dictionary<string, string> Latest = [];
+    // Products whose published version could not be read at the last look (under Latest's lock): "up to date" is not said of them.
+    static readonly HashSet<string> Unread = [];
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     /// <summary>The products shown: the last online catalog read on this PC, or the one built into the app.</summary>
@@ -50,15 +52,20 @@ static class Catalog
     {
         var unfit = product.Availability == Availability.Ready ? Products.Why(product, found, folders) : null;
         var installed = product.Availability != Availability.NotPublic && ProductUpdates.IsInstalled(product, found, folders);
-        var version = installed ? ProductUpdates.InstalledVersion(product, folders) : null;
+        var version = installed ? InstalledVersion(product, folders) : null;
         // NexusKeypad's files in place are not a running keypad: Logi Options+ may await the user's approval.
         var load = installed && product == Products.Keypad ? new MaintenanceServices(folders).InstalledKeypadLoad() : null;
         ProductView view;
-        lock (Latest) view = new ProductView(product, installed, version, Latest.GetValueOrDefault(product.Key), unfit, Load: load);
-        lock (Updating) if (Updating.Contains(product.Key)) return view with { Pending = true };
+        lock (Latest) view = new ProductView(product, installed, version, Latest.GetValueOrDefault(product.Key), unfit, Load: load, Unread: Unread.Contains(product.Key));
+        lock (Updating)
+        {
+            if (Updating.Contains(product.Key)) return view with { Pending = true };
+            if (view.UpdateAvailable && StoreFailed.GetValueOrDefault(product.Key) == view.Latest) return view with { StoreFailed = true };
+        }
         lock (Handed)
         {
-            // Handed to an AI app: "installing" until the product reports itself installed and up to date (or 15 minutes).
+            // The request is ready in an AI app: said until the product is installed and up to date (or 15 minutes). Nothing says
+            // that the user sent it, so it is not "installing", and the button stays to ask again.
             if (!Handed.TryGetValue(product.Key, out var since)) return view;
             if (view.Installed && !view.UpdateAvailable || DateTimeOffset.UtcNow - since > TimeSpan.FromMinutes(15))
             {
@@ -66,48 +73,78 @@ static class Catalog
                 return view;
             }
         }
-        return view with { Pending = true };
+        return view with { Requested = true };
     }
 
     static readonly Dictionary<string, DateTimeOffset> Handed = [];
 
-    // Store products being updated by winget: shown "updating" until it ends.
+    // The version on this PC is checked against the installed files: read again at most every 15 seconds, not at every redraw.
+    static readonly Dictionary<string, (string? Version, long At)> Present = [];
+
+    static string? InstalledVersion(Product product, UserFolders folders)
+    {
+        lock (Present)
+        {
+            if (Present.TryGetValue(product.Key, out var known) && Environment.TickCount64 - known.At < 15_000) return known.Version;
+            var version = ProductUpdates.InstalledVersion(product, folders);
+            Present[product.Key] = (version, Environment.TickCount64);
+            return version;
+        }
+    }
+
+    // Store products being updated by winget: shown "updating" until it ends. The version it did not
+    // take (StoreFailed) is left to the Store's own page; a later one is tried again.
     static readonly HashSet<string> Updating = [];
+    static readonly Dictionary<string, string?> StoreFailed = [];
 
     /// <summary>Takes the Store's current package of a Store product; what to tell the user.</summary>
-    public static async Task<string> UpdateStoreAsync(Product product, CancellationToken cancel = default)
+    public static async Task<(string Text, InfoBarSeverity Severity)> UpdateStoreAsync(Product product, CancellationToken cancel = default)
     {
-        lock (Updating) if (!Updating.Add(product.Key)) return "";
+        lock (Updating) if (!Updating.Add(product.Key)) return ("", InfoBarSeverity.Informational);
         try
         {
             var done = await StoreApps.UpdateAsync(product, cancel);
-            return Text.Format(done ? "StoreUpdated" : "StoreUpdateFailed", product.Name);
+            string? published;
+            lock (Latest) published = Latest.GetValueOrDefault(product.Key);
+            lock (Present) Present.Remove(product.Key);
+            var outcome = HubDecisions.Store(done, StoreApps.InstalledVersion(product), published);
+            lock (Updating) { if (outcome == StoreUpdate.Updated) StoreFailed.Remove(product.Key); else StoreFailed[product.Key] = published; }
+            return outcome switch
+            {
+                StoreUpdate.Updated => (Text.Format("StoreUpdated", product.Name), InfoBarSeverity.Success),
+                StoreUpdate.Unconfirmed => (Text.Format("StoreUpdateUnconfirmed", product.Name), InfoBarSeverity.Warning),
+                _ => (Text.Format("StoreUpdateFailed", product.Name), InfoBarSeverity.Warning),
+            };
         }
         finally { lock (Updating) Updating.Remove(product.Key); }
     }
 
     /// <summary>What the pages compare to redraw a card only when its state changed.</summary>
     public static string Signature(ProductView view) =>
-        $"{view.Product.Key}|{view.Installed}|{view.Version}|{view.Latest}|{view.Unfit}|{view.Pending}|{view.Load}";
+        $"{view.Product.Key}|{view.Installed}|{view.Version}|{view.Latest}|{view.Unfit}|{view.Pending}|{view.Load}|{view.Requested}|{view.StoreFailed}|{view.Unread}";
 
     /// <summary>
     /// The newest version of every product, in parallel: the Store's served package for a Store product (its GitHub
-    /// release can lag behind the submission), else its latest release on GitHub (no API, no rate limit).
+    /// release can lag behind the submission), else its latest release on GitHub (no API, no rate limit). Returns the products
+    /// whose published version could not be read this time.
     /// </summary>
-    public static async Task RefreshLatestAsync(UserFolders folders, CancellationToken cancel = default)
+    public static async Task<IReadOnlySet<string>> RefreshLatestAsync(UserFolders folders, CancellationToken cancel = default)
     {
+        var unread = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
         await Task.WhenAll(Shown.Products.Select(async product =>
         {
             if (StoreApps.ProductId(product) is not null)
             {
-                if (await StoreApps.PublishedAsync(product, Http, cancel) is { } published)
-                    lock (Latest) Latest[product.Key] = published;
+                if (await StoreApps.PublishedAsync(product, Http, cancel) is not { } published) { unread[product.Key] = true; return; }
+                lock (Latest) Latest[product.Key] = published;
                 return;
             }
             if (ReleaseFeed.Repository(product) is not { } repository) return;
-            if (await ReleaseFeed.NewestAsync(repository, cancel) is not { } tag) return;
+            if (await ReleaseFeed.NewestAsync(repository, cancel) is not { } tag) { unread[product.Key] = true; return; }
             lock (Latest) Latest[product.Key] = ReleaseFeed.Version(tag);
         }));
+        lock (Latest) { Unread.Clear(); Unread.UnionWith(unread.Keys); }
+        return unread.Keys.ToHashSet();
     }
 
     /// <summary>
@@ -116,13 +153,14 @@ static class Catalog
     /// it manages) and takes the Store's current package of a Store product. Never closes an AI session. Returns what to
     /// tell the user.
     /// </summary>
-    public static async Task<(string Text, InfoBarSeverity Severity)> CheckUpdatesAsync(IEnumerable<Product> products,
+    public static async Task<(CheckOutcome Outcome, string Text, InfoBarSeverity Severity)> CheckUpdatesAsync(IEnumerable<Product> products,
         IReadOnlyList<AiApp> found, UserFolders folders, Action<string> progress, CancellationToken cancel = default)
     {
         var chosen = products.ToList();
         try
         {
-            await RefreshLatestAsync(folders, cancel);
+            var unread = await RefreshLatestAsync(folders, cancel);
+            lock (Present) Present.Clear();
             var started = false;
             var maintenanceAsked = false;
             foreach (var product in chosen.Where(product => ProductUpdates.IsInstalled(product, found, folders) && ProductUpdates.CanRequest(product, folders)))
@@ -133,22 +171,32 @@ static class Catalog
                 started |= await ProductUpdates.RequestManagedAsync(product, folders, Http, cancel) == UpdateRequest.Started;
             }
             // Store products: winget takes the Store's current package (the Store's own updates can lag for days).
-            var store = "";
+            var (store, storeFailed) = ("", false);
             foreach (var view in chosen.Select(product => Read(product, found, folders)).Where(view => view.UpdateAvailable && view.Product.StoreUrl is not null).ToList())
             {
                 var updating = UpdateStoreAsync(view.Product, cancel);
                 progress(Text.Format("State.StoreUpdatingOne", view.Product.Name));
-                store = await updating;
+                var (said, severity) = await updating;
+                (store, storeFailed) = storeFailed ? (store, true) : (said, severity == InfoBarSeverity.Warning);
             }
-            var late = chosen.Select(product => Read(product, found, folders)).Where(view => view.UpdateAvailable).Select(view => view.Product.Name).ToList();
-            if (late.Count > 0) return (Text.Format("Updates.Some", string.Join(", ", late)), InfoBarSeverity.Warning);
-            return (started ? Text.Get("Updates.Started") : store.Length > 0 ? store : Text.Get("Updates.UpToDate"), InfoBarSeverity.Success);
+            var views = chosen.Select(product => Read(product, found, folders)).ToList();
+            var late = views.Where(view => view.UpdateAvailable).Select(view => view.Product.Name).ToList();
+            var unverified = views.Where(view => view.Installed && (unread.Contains(view.Product.Key) || view.Version is null && view.Latest is not null)).Select(view => view.Product.Name).ToList();
+            var outcome = HubDecisions.Check(storeFailed, late.Count > 0, started, unverified.Count > 0);
+            return outcome switch
+            {
+                CheckOutcome.StoreFailed => (outcome, store, InfoBarSeverity.Warning),
+                CheckOutcome.Waiting => (outcome, Text.Format("Updates.Some", string.Join(", ", late)), InfoBarSeverity.Warning),
+                CheckOutcome.Started => (outcome, Text.Get("Updates.Started"), InfoBarSeverity.Success),
+                CheckOutcome.Unverified => (outcome, Text.Format("Updates.Unverified", string.Join(", ", unverified)), InfoBarSeverity.Warning),
+                _ => (outcome, store.Length > 0 ? store : Text.Get("Updates.UpToDate"), InfoBarSeverity.Success),
+            };
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
             AppLog.Error("updates", error);
-            return (Text.Get("Updates.Failed"), InfoBarSeverity.Error);
+            return (CheckOutcome.Unverified, Text.Get("Updates.Failed"), InfoBarSeverity.Error);
         }
     }
 
@@ -158,15 +206,15 @@ static class Catalog
     public static Grid State(ProductView view) => view switch
     {
         { Product.Availability: Availability.NotPublic } => Ui.State(Text.Get("NotPublic"), "TextFillColorDisabledBrush"),
-        { Pending: true, Product.StoreUrl: not null } => Ui.State(Text.Get("State.StoreUpdating"), "AccentFillColorDefaultBrush", busy: true),
-        { Pending: true } => Ui.State(Text.Get("State.Pending"), "AccentFillColorDefaultBrush", busy: true),
+        { Pending: true } => Ui.State(Text.Get("State.StoreUpdating"), "AccentFillColorDefaultBrush", busy: true),
+        { Requested: true } => Ui.State(Text.Get("State.Requested"), "AccentFillColorDefaultBrush"),
         { Installed: false, Unfit: { } unfit } => Ui.State(Unfitting(view.Product, unfit), "TextFillColorDisabledBrush"),
         { Installed: false } => Ui.State(Text.Get("State.NotInstalled"), "TextFillColorDisabledBrush"),
         { Product.StoreUrl: not null, Version: null } => Ui.State(Text.Get("State.Store"), "SystemFillColorSuccessBrush"),
         { UpdateAvailable: true } => Ui.State(Text.Format("State.Update", view.Latest!), "SystemFillColorCautionBrush"),
         { Load: PluginLoad.Refused } => Ui.State(Text.Get("State.ToApprove"), "SystemFillColorCautionBrush"),
         { Load: PluginLoad.Unconfirmed } => Ui.State(Text.Get("State.NotLoaded"), "SystemFillColorCautionBrush"),
-        { Version: { } version, Latest: not null } => Ui.State(Text.Format("State.UpToDate", version), "SystemFillColorSuccessBrush"),
+        { Version: { } version, Latest: not null, Unread: false } => Ui.State(Text.Format("State.UpToDate", version), "SystemFillColorSuccessBrush"),
         { Version: { } version } => Ui.State(Text.Format("State.InstalledVersion", version), "SystemFillColorSuccessBrush"),
         _ => Ui.State(Text.Get("State.Installed"), "SystemFillColorSuccessBrush"),
     };
@@ -183,7 +231,7 @@ static class Catalog
     /// The product's one way in: its store, or the user's AI app (the prompt is copied, to paste in Claude Code, Codex
     /// or Antigravity). None when it is not public, does not fit this PC, or is installed and up to date.
     /// </summary>
-    public static Button? Action(ProductView view, IReadOnlyList<AiApp> found, Action<string> said, bool large = false)
+    public static Button? Action(ProductView view, IReadOnlyList<AiApp> found, Action<string, InfoBarSeverity> said, bool large = false)
     {
         var button = ActionButton(view, found, said);
         // The product page's one button, as large as a store's "Get" button.
@@ -196,16 +244,20 @@ static class Catalog
         return button;
     }
 
-    static Button? ActionButton(ProductView view, IReadOnlyList<AiApp> found, Action<string> said)
+    static Button? ActionButton(ProductView view, IReadOnlyList<AiApp> found, Action<string, InfoBarSeverity> said)
     {
         var product = view.Product;
         if (product.StoreUrl is { } store)
         {
             if (view.Pending) return null;
-            if (view.UpdateAvailable)
+            if (view.UpdateAvailable && !view.StoreFailed)
             {
                 var update = new Button { Content = Text.Get("UpdateStore"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-                update.Click += async (_, _) => said(await UpdateStoreAsync(product));
+                update.Click += async (_, _) =>
+                {
+                    var (text, severity) = await UpdateStoreAsync(product);
+                    said(text, severity);
+                };
                 return update;
             }
             var open = new Button { Content = Text.Get(view.Installed ? "OpenStore" : "GetStore") };
@@ -230,30 +282,39 @@ static class Catalog
     /// and the request copied to paste, never typed through a debugging port. With several AI apps
     /// on the PC, the button opens a menu to pick one.
     /// </summary>
-    public static void HandOff(Button button, Func<IReadOnlyList<string>> keys, IReadOnlyList<AiApp> found, Action<string> said)
+    public static void HandOff(Button button, Func<IReadOnlyList<string>> keys, IReadOnlyList<AiApp> found, Action<string, InfoBarSeverity> said)
     {
+        async Task Hand(AiApp app)
+        {
+            var (text, severity) = await HandAsync(keys(), app);
+            said(text, severity);
+        }
         if (found.Count == 1)
         {
-            button.Click += async (_, _) => said(await HandAsync(keys(), found[0]));
+            button.Click += async (_, _) => await Hand(found[0]);
             return;
         }
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         foreach (var app in found)
         {
             var item = new MenuFlyoutItem { Text = Text.Format("HandTo", AiApps.Name(app)), Icon = new ImageIcon { Source = Ui.AiLogoSource(app) } };
-            item.Click += async (_, _) => said(await HandAsync(keys(), app));
+            item.Click += async (_, _) => await Hand(app);
             menu.Items.Add(item);
         }
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         var copy = new MenuFlyoutItem { Text = Text.Get("CopyPromptOnly"), Icon = new FontIcon { Glyph = "" } };
-        copy.Click += (_, _) => said(Copy(keys()) is null ? Text.Get("PromptFailed") : Text.Get("PromptCopied"));
+        copy.Click += (_, _) =>
+        {
+            if (Copy(keys()) is null) said(Text.Get("PromptFailed"), InfoBarSeverity.Warning);
+            else said(Text.Get("PromptCopied"), InfoBarSeverity.Success);
+        };
         menu.Items.Add(copy);
         button.Flyout = menu;
     }
 
-    static async Task<string> HandAsync(IReadOnlyList<string> keys, AiApp app)
+    static async Task<(string Text, InfoBarSeverity Severity)> HandAsync(IReadOnlyList<string> keys, AiApp app)
     {
-        if (Copy(keys) is not { } prompt) return Text.Get("PromptFailed");
+        if (Copy(keys) is not { } prompt) return (Text.Get("PromptFailed"), InfoBarSeverity.Warning);
         lock (Handed) foreach (var key in keys) Handed[key] = DateTimeOffset.UtcNow;
         var link = app switch
         {
@@ -263,18 +324,18 @@ static class Catalog
         };
         try
         {
-            if (link is not null && await Windows.System.Launcher.LaunchUriAsync(new Uri(link))) return Text.Format("HandOpened", AiApps.Name(app));
+            if (link is not null && await Windows.System.Launcher.LaunchUriAsync(new Uri(link))) return (Text.Format("HandOpened", AiApps.Name(app)), InfoBarSeverity.Success);
             var antigravity = Path.Combine(UserFolders.FromEnvironment().LocalAppData, "Programs", "Antigravity", "Antigravity.exe");
             if (app == AiApp.Antigravity && File.Exists(antigravity))
             {
                 // Already open: Antigravity comes forward in its own window instead of starting again. The request is
                 // already on the clipboard, for the user to paste in its agent.
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(antigravity) { UseShellExecute = true })?.Dispose();
-                return Text.Format("HandPaste", AiApps.Name(app));
+                return (Text.Format("HandPaste", AiApps.Name(app)), InfoBarSeverity.Success);
             }
         }
         catch (Exception error) { AppLog.Error("handoff", error); }
-        return Text.Format("HandCopied", AiApps.Name(app));
+        return (Text.Format("HandCopied", AiApps.Name(app)), InfoBarSeverity.Success);
     }
 
     /// <summary>Copies the install request of these products (also the fallback of every hand-off); null when it fails.</summary>

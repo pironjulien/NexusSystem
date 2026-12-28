@@ -50,7 +50,7 @@ public sealed partial class ProductPage : UserControl
             if (Catalog.Signature(now) == drawn) return;
             drawn = Catalog.Signature(now);
             stateHost.Content = Catalog.State(now);
-            actionHost.Content = Catalog.Action(now, ais, text => { notice.Message = text; notice.IsOpen = text.Length > 0; }, large: true);
+            actionHost.Content = Catalog.Action(now, ais, (text, severity) => { notice.Severity = severity; notice.Message = text; notice.IsOpen = text.Length > 0; DrawState(); }, large: true);
         }
         DrawState();
         var hero = new Grid { ColumnSpacing = 24 };
@@ -78,7 +78,7 @@ public sealed partial class ProductPage : UserControl
             notice.IsOpen = true;
             try
             {
-                var (text, severity) = await Catalog.CheckUpdatesAsync(new[] { product }, ais, folders, progress =>
+                var (outcome, text, severity) = await Catalog.CheckUpdatesAsync(new[] { product }, ais, folders, progress =>
                 {
                     notice.Message = progress;
                     DrawState();
@@ -86,7 +86,7 @@ public sealed partial class ProductPage : UserControl
                 if (lifetime.IsCancellationRequested) return;
                 DrawState();
                 notice.Severity = severity;
-                notice.Message = severity == InfoBarSeverity.Warning ? Text.Format("UpdateOne", product.Name) : text;
+                notice.Message = outcome == CheckOutcome.Waiting ? Text.Format("UpdateOne", product.Name) : text;
                 notice.IsOpen = true;
             }
             catch (OperationCanceledException) { }
