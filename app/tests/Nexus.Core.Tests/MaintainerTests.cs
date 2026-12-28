@@ -2257,6 +2257,23 @@ public class CodexTomlTests
         Assert.Equal(["a b", "c.d", "\U0001F600"], CodexToml.KeyPath("\"a b\" . 'c.d' . \"\\U0001F600\""));
     }
 
+    [Theory]
+    [InlineData("\"\\U00000022\"", "\"")]        // refused before: the quote read twice ended the key
+    [InlineData("\"\\U0000005Cn\"", "\\n")]     // a backslash and an n, not a line break
+    [InlineData("\"\\\\U00000022\"", "\\U00000022")] // an escaped backslash: no Unicode escape at all
+    [InlineData("\"a\\U0001F600\\U0000000Ab\"", "a\U0001F600\nb")]
+    public void LongUnicodeEscapesOfAKeyAreReadOnce(string key, string expected)
+    {
+        Assert.Equal([expected], CodexToml.KeyPath(key));
+        Assert.Contains(CodexToml.Tables($"[{key}]\nx = 1\n"), table => table.Path.SequenceEqual([expected]));
+    }
+
+    [Theory]
+    [InlineData("\"\\U0000D800\"")]
+    [InlineData("\"\\U00110000\"")]
+    [InlineData("\"\\UFFFFFFFF\"")]
+    public void AKeyThatIsNoCharacterIsRefusedAsUnsupported(string key) => Assert.Throws<CodexTomlException>(() => CodexToml.KeyPath(key));
+
     [Fact]
     public void OnlyTheInstallersOwnDeclarationsAreOwned()
     {

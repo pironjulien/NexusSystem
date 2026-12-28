@@ -54,6 +54,9 @@ public class ScriptTests
     public void SandboxSmartAppControlStaysInTheGuest() => Run(PowerShell7, "app/tests/test_sandbox_policy.ps1");
 
     [Fact]
+    public void BootstrapInstallsWithoutASignedInGh() => Run(WindowsPowerShell, "app/tests/test_bootstrap_gh.ps1");
+
+    [Fact]
     public void StoreReleaseNotesComeFromTheChangelog() => Run(PowerShell7, "app/tests/test_release_notes.ps1");
 
     [Fact]

@@ -6,6 +6,12 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.41.0] - 2026-12-28
+
+### Corrigé
+- Installe le moteur de maintenance NexusSystem 1.12.32 : un réglage de Codex dont le nom contient un code de caractère rare
+  est lu correctement au lieu d'être refusé.
+
 ## [app 1.0.40.0] - 2026-12-26
 
 ### Corrigé

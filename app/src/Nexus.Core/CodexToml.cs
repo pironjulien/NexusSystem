@@ -62,9 +62,12 @@ public static partial class CodexToml
             if (value.StartsWith('\'')) value = value[1..^1];
             else if (value.StartsWith('"'))
             {
-                // JSON and TOML basic keys share their escapes, except TOML's eight-digit Unicode form.
-                value = LongUnicodeEscape().Replace(value, match => match.Groups[1].Value +
-                    char.ConvertFromUtf32(int.Parse(match.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+                // JSON and TOML basic keys share their escapes, except TOML's eight-digit Unicode form: rewritten as JSON's
+                // four-digit one, never as the character itself, which JSON would read again (a quote ends the key).
+                value = LongUnicodeEscape().Replace(value, match =>
+                    Rune.TryCreate(uint.Parse(match.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture), out var rune)
+                        ? match.Groups[1].Value + string.Concat(rune.ToString().Select(c => $"\\u{(int)c:X4}"))
+                        : throw new CodexTomlException("Unsupported Codex TOML key; configuration was kept."));
                 value = JsonString(value);
             }
             keys.Add(value);

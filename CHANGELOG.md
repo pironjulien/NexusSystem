@@ -8,6 +8,18 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.41.0] - 2026-12-28
+
+### Fixed
+- Installs the NexusSystem 1.12.32 maintenance engine: a Codex setting whose name holds a rare character code is read
+  correctly instead of being refused.
+
+## [1.12.32] - 2026-12-28
+
+### Fixed
+- A Codex `config.toml` whose table or key name uses TOML's eight-digit Unicode form (`"\U00000022"`) is read as TOML says:
+  the character was decoded twice, so a valid file was refused or its key misread.
+
 ## [app 1.0.40.0] - 2026-12-26
 
 ### Fixed
@@ -1990,8 +2002,10 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.31...HEAD
-[app 1.0.40.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.32...HEAD
+[app 1.0.41.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[1.12.32]: https://github.com/pironjulien/NexusSystem/compare/v1.12.31...v1.12.32
+[app 1.0.40.0]: https://github.com/pironjulien/NexusSystem/commit/5c1736e480ee15749d4e2c6e5f7d25c6c9343a58
 [1.12.31]: https://github.com/pironjulien/NexusSystem/compare/v1.12.30...v1.12.31
 [app 1.0.39.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [1.12.30]: https://github.com/pironjulien/NexusSystem/compare/v1.12.29...v1.12.30

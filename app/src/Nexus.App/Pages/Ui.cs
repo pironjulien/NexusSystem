@@ -17,15 +17,6 @@ static class Ui
     public static SolidColorBrush Accent(string hex) => new(Color.FromArgb(0xFF,
         Convert.ToByte(hex[1..3], 16), Convert.ToByte(hex[3..5], 16), Convert.ToByte(hex[5..7], 16)));
 
-    /// <summary>The product color for text: as on the site in dark theme, darkened in light theme to stay readable.</summary>
-    public static SolidColorBrush AccentText(string hex)
-    {
-        var color = Accent(hex).Color;
-        if (Application.Current.RequestedTheme != ApplicationTheme.Light) return new SolidColorBrush(color);
-        static byte Dark(byte v) => (byte)(v * 0.55);
-        return new SolidColorBrush(Color.FromArgb(0xFF, Dark(color.R), Dark(color.G), Dark(color.B)));
-    }
-
     /// <summary>The product's color, faint, behind its page's banner (as a store page tints its header).</summary>
     public static SolidColorBrush Tint(string hex)
     {
