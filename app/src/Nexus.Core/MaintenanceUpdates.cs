@@ -127,7 +127,8 @@ public static class MaintenanceUpdates
 
     /// <summary>
     /// The products a requested run brings up to date: installed ones whose version it can verify, none when this PC's
-    /// settings turn automatic updates off, never a skipped one.
+    /// settings turn automatic updates off, never a skipped one nor one the last run left alone (every AI app has it off
+    /// or through the user's own declaration: such a row carries no published version).
     /// </summary>
     public static IReadOnlySet<string> Covered(UserFolders folders)
     {
@@ -137,7 +138,8 @@ public static class MaintenanceUpdates
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return new HashSet<string>(); } // the run fails too
         var settings = LocalSettings.Read(folders);
-        return MaintenanceProduct.All.Where(product => !settings.Skips(product.Key) && ProductUpdates.OnThisPc(product.Product, folders) is not null)
+        var left = Read(folders)?.Products.Where(row => row is { State: "kept", PublishedVersion: null }).Select(row => row.Key).ToList() ?? [];
+        return MaintenanceProduct.All.Where(product => !settings.Skips(product.Key) && !left.Contains(product.Key) && ProductUpdates.OnThisPc(product.Product, folders) is not null)
             .Select(product => product.Key).ToHashSet();
     }
 

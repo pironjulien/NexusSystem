@@ -103,6 +103,12 @@ public class MaintenanceUpdatesTests
         Assert.Empty(MaintenanceUpdates.Covered(profile.Folders));
         profile.Write(@"AppData\Local\Logi\LogiPluginService\Plugins\NexusKeypad\metadata\LoupedeckPackage.yaml", "name: NexusKeypad\nversion: 1.12.7\n");
         Assert.Equal(["keypad"], MaintenanceUpdates.Covered(profile.Folders));
+        // Left alone by the last run, it would be left alone again: "updates started" was then said of it at every click.
+        profile.Write(@".nexus\status\nexussystem-update.json", """{"schema":1,"state":"success","products":[{"key":"keypad","state":"kept"}]}""");
+        Assert.Empty(MaintenanceUpdates.Covered(profile.Folders));
+        // Kept for one AI app's own catalogue only: the product itself is updated.
+        profile.Write(@".nexus\status\nexussystem-update.json", """{"schema":1,"state":"success","products":[{"key":"keypad","state":"kept","publishedVersion":"1.12.7"}]}""");
+        Assert.Equal(["keypad"], MaintenanceUpdates.Covered(profile.Folders));
         foreach (var choices in new[] { """{"skip":["keypad"]}""", """{"skip":"keypad"}""", """{"autoUpdate":false}""", "{ cut" })
         {
             profile.Write(@".nexus\nexussystem.json", choices);
