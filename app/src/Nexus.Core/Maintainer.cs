@@ -106,9 +106,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 // the slack is due now, and a run not due says so in the history.
                 // Only an hourly receipt dates the next hourly check: a forced, current or handed-over run (its own
                 // receipt says so) must not postpone it. A receipt still "checking" is a run that died, never recent.
+                // A date more than an hour ahead was written while this PC's clock was ahead: due now.
                 if (!force && !current && !requested && previous?.Text("mode") == "hourly" && previous?.Text("state") != "checking" &&
                     previous?.Text("nextCheckAt") is { } nextText &&
-                    DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack)
+                    DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack &&
+                    next <= DateTimeOffset.UtcNow + TimeSpan.FromHours(1) + DueSlack)
                 {
                     preserve = true;
                     result = previous.Value.Text("state") switch { "failed" => 1, "pending" => 2, _ => 0 };
@@ -412,8 +414,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
         var stamp = await services.Clock.MeasureAsync("catalogue check", () => services.CatalogueStampAsync(cancel)).ConfigureAwait(false);
         JsonElement? Before(string key) => previous?.Item("products") is { ValueKind: JsonValueKind.Array } rows &&
             rows.EnumerateArray().FirstOrDefault(r => r.Text("key") == key) is { ValueKind: JsonValueKind.Object } row ? row : null;
-        // The installers' selection, as the PowerShell coordinator left it in its environment from one product to the next.
-        var targets = Environment.GetEnvironmentVariable("NEXUS_PACK_TARGETS");
         foreach (var product in MaintenanceProduct.All.Where(p => !skip.Contains(p.Key)))
         {
             if (product.InstallerOnly)
@@ -421,7 +421,15 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 // NexusKeypad, NexusAndroid, NexusRelay, NexusFree: when a newer release
                 // exists, its published installer, unattended (NEXUS_PACK), replaces the engine and refreshes the AI
                 // connections it owns. The catalogue plugins are the AI apps' own: refreshed below when they are late.
-                var installedOnly = services.InstalledVersion(product);
+                string? installedOnly;
+                try { installedOnly = services.InstalledVersion(product); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // Being replaced right now (NexusKeypad's installer run by hand): it stops this product alone.
+                    state.Products.Add(new MaintenanceRow { Key = product.Key, State = "failed", Message = MaintenanceServices.Describe(error) });
+                    services.WriteStatus(state);
+                    continue;
+                }
                 if (installedOnly is null)
                 {
                     // Not installed, unless the product's own record names an engine that is no longer there: said,
@@ -448,6 +456,9 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     {
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
+                        // Its own AI apps only, none included: without a list, the installer configures every one it finds.
+                        var targets = string.Join(',', found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai) &&
+                            ReadProfile(product, ai).State is not ("missing" or "disabled")));
                         installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, targets, cancel).ConfigureAwait(false);
                     }
                     simple.State = "success";
@@ -543,7 +554,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         row.Message = "The published installer does not yet support preserving existing routes during maintenance.";
                     else
                     {
-                        targets = string.Join(',', active.Select(p => p.Key));
+                        var targets = string.Join(',', active.Select(p => p.Key));
                         var retry = false;
                         var before = Before(product.Key);
                         if (product.Key == "browser" && before is { } old &&
@@ -940,7 +951,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
             return names.Count == 2 && urlKeys.Count == 1 && server.Text(urlKeys[0]) == $"http://127.0.0.1:16182/mcp?agent={agent}" &&
                 headers is { ValueKind: JsonValueKind.Object } list && list.EnumerateObject().Count() == 1 && ownedHeader;
         }
-        if (names.Any(n => !JsonRouteKeys.Contains(n))) return false;
         if (product == "windows")
         {
             if (names.Any(n => n is not ("type" or "command" or "args" or "env" or "disabled" or "enabled" or "startup_timeout_sec")) || !StdioType() ||
@@ -949,6 +959,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             var command = Environment.ExpandEnvironmentVariables(server.Text("command") ?? "").Replace("${USERPROFILE}", folders.Home, StringComparison.Ordinal);
             return command.Equals(stable, StringComparison.OrdinalIgnoreCase) && Arguments() == $"--mcp|--agent|{agent}";
         }
+        if (names.Any(n => !JsonRouteKeys.Contains(n))) return false;
         var port = product switch { "android" => 16180, "relay" => 16181, _ => 0 };
         if (port == 0) return false;
         return Uri.TryCreate(server.Text("url"), UriKind.Absolute, out var uri) && uri.Scheme == "http" && uri.Host == "127.0.0.1" &&

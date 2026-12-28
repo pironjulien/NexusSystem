@@ -440,7 +440,6 @@ public class ProductUpdatesTests
         Assert.False(ProductUpdates.CanRequest(Products.Keypad, profile.Folders));
         profile.Write(@".nexus\nexussystem\maintenance\get-nexus.ps1", "# maintenance");
         Assert.True(ProductUpdates.CanRequest(Products.Keypad, profile.Folders));
-        Assert.False(ProductUpdates.CanRequest(Products.Android, profile.Folders));
     }
 
     [Theory]

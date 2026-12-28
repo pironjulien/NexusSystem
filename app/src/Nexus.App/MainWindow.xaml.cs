@@ -24,7 +24,9 @@ public sealed partial class MainWindow : Window
         Title = "NexusSystem";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
-        AppWindow.Resize(new SizeInt32(1294, 800));  // 800 × the golden ratio
+        var (at, work) = (AppWindow.Position, DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea);
+        var (x, y, width, height) = HubDecisions.StartBounds((at.X, at.Y), GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)), (work.X, work.Y, work.Width, work.Height));
+        AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "nexus.ico"));
         TitleIcon.Source = Ui.LogoSource("hub");
 
@@ -169,6 +171,9 @@ public sealed partial class MainWindow : Window
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetDpiForWindow(nint hwnd);
 
     async Task SaveAsync(string file)
     {

@@ -64,8 +64,8 @@ public static class MaintenanceUpdates
         }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException) { return false; }
     }
-    /// <summary>NexusKeypad no longer updates itself (1.8.12): its published installer, run by the task, does it.</summary>
-    public static bool Supports(Product product) => product == Products.Windows || product == Products.Browser || product == Products.Keypad;
+    /// <summary>The products the task updates, NexusKeypad included: it no longer updates itself (1.8.12).</summary>
+    public static bool Supports(Product product) => MaintenanceProduct.All.Any(maintained => maintained.Key == product.Key);
 
     public static MaintenanceState? Read(UserFolders folders)
     {

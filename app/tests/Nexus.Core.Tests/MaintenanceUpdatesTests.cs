@@ -111,12 +111,15 @@ public class MaintenanceUpdatesTests
     }
 
     [Fact]
-    public void InstalledWorkerEnablesCoordinatedBrowserAndWindowsRequests()
+    public void TheInstalledWorkerTakesTheRequestOfEveryProductItMaintains()
     {
         using var profile = new FakeProfile();
         profile.Write(@".nexus\nexussystem\maintenance\get-nexus.ps1", "# installed maintenance worker");
-        Assert.True(ProductUpdates.CanRequest(Products.Windows, profile.Folders));
-        Assert.True(ProductUpdates.CanRequest(Products.Browser, profile.Folders));
-        Assert.False(ProductUpdates.CanRequest(Products.Android, profile.Folders));
+        Assert.All([Products.Windows, Products.Android, Products.Browser, Products.Relay, Products.Keypad, Products.Free], product =>
+        {
+            Assert.True(MaintenanceUpdates.Supports(product));
+            Assert.True(ProductUpdates.CanRequest(product, profile.Folders));
+        });
+        Assert.False(ProductUpdates.CanRequest(Products.Wpp, profile.Folders)); // the Microsoft Store updates it
     }
 }

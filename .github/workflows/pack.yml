@@ -139,6 +139,15 @@ jobs:
           # A catalogue route kept as another source means the engine did not take this checkout as the release checked.
           $kept = @($status.products | ForEach-Object { $_.profiles } | Where-Object { $_.route -eq 'catalogue' -and $_.state -eq 'kept' })
           if ($kept) { throw "Catalogue routes kept instead of maintained: $(($kept | ForEach-Object { "$($_.key): $($_.reason)" }) -join ' | ')" }
+          # A product whose installed version is not detected gets no row, and the cycle is still a success.
+          $missed = foreach ($key in 'windows', 'android', 'browser', 'relay') {
+            $row = $status.products | Where-Object key -eq $key
+            if (-not $row) { "${key}: no row" }
+            elseif (-not $row.installedVersion -or $row.installedVersion -ne $row.publishedVersion) {
+              "${key}: installed '$($row.installedVersion)', published '$($row.publishedVersion)', $($row.state): $($row.message)"
+            }
+          }
+          if ($missed) { throw "Products not checked at their published version: $($missed -join ' | ')" }
           if ($run.ExitCode -eq 0 -and $status.state -eq 'success') { 'Checked: every product current.'; exit 0 }
           if ($run.ExitCode -ne 2 -or $status.state -ne 'pending') { throw "NexusMaintenance exit code $($run.ExitCode), state $($status.state)." }
           # Pending (exit 2) passes only for the reasons below, each one a fact of a clean runner where no AI app and no

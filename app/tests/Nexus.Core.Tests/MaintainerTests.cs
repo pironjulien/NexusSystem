@@ -44,7 +44,10 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         DuringRun?.Invoke();
         return Found;
     }
-    public override string? InstalledVersion(MaintenanceProduct product) => Installed.GetValueOrDefault(product.Key);
+    /// <summary>The product whose version file is being replaced: it cannot be read.</summary>
+    public string? Replacing;
+    public override string? InstalledVersion(MaintenanceProduct product) =>
+        product.Key == Replacing ? throw new IOException("fixture: the file is used by another process") : Installed.GetValueOrDefault(product.Key);
     public override string InstallationSource(MaintenanceProduct product) => Sources.GetValueOrDefault(product.Key, "unknown");
     public Dictionary<string, string> Missing = [];
     public override string? MissingEngine(MaintenanceProduct product) => Missing.GetValueOrDefault(product.Key);
@@ -151,13 +154,14 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
             AfterKeypadInstall?.Invoke();
             return Task.FromResult(exit);
         }
-        Assert.Equal("-UpdateOnly", string.Join(',', arguments));
+        var product = MaintenanceProduct.All.Single(p => what == $"{p.Name} maintenance");
+        Assert.Equal(product.InstallerOnly ? "" : "-UpdateOnly", string.Join(',', arguments));
         File.WriteAllText(log, "fixture installer output\nError: fixture cause\n");
         RunInstallerTargets.Add(targets ?? "");
         if (InstallerThrows) throw new InvalidOperationException("fixture installer exception");
         Installs++;
         if (InstallerFailure) return Task.FromResult(1);
-        Installed["windows"] = "3.9.5";
+        Installed[product.Key] = Tags[product.Repository][1..];
         return Task.FromResult(0);
     }
 
@@ -233,6 +237,8 @@ public class MaintainerTests
         var stable = Path.Combine(folders.Root, ".nexus", "nexus-windows", "NexusWindows.exe").Replace(@"\", @"\\", StringComparison.Ordinal);
         Assert.False(Maintainer.OwnedJsonRoute("windows", Json($$$"""{"command":"{{{stable}}}","args":["--mcp","--agent","codex"],"env":{"CUSTOM":"yes"}}"""), "codex", folders.Folders, null));
         Assert.True(Maintainer.OwnedJsonRoute("windows", Json($$$"""{"command":"{{{stable}}}","args":["--mcp","--agent","codex"]}"""), "codex", folders.Folders, null));
+        // `claude mcp add`, which NexusWindows' installer runs, writes an empty env.
+        Assert.True(Maintainer.OwnedJsonRoute("windows", Json($$$"""{"type":"stdio","command":"{{{stable}}}","args":["--mcp","--agent","claude"],"env":{}}"""), "claude", folders.Folders, null));
         Assert.True(Maintainer.OwnedJsonRoute("browser", Json("""{"serverUrl":"http://127.0.0.1:16182/mcp?agent=antigravity","headers":{"Authorization":"Bearer fixture credential"}}"""),
             "antigravity", folders.Folders, "fixture credential"));
         Assert.True(Maintainer.OwnedJsonRoute("relay", Json("""{"type":"http","url":"http://127.0.0.1:16181/mcp?agent=codex"}"""), "codex", folders.Folders, null));
@@ -1018,6 +1024,39 @@ public class MaintainerTests
         services.Tags["NexusRelay"] = "v1.21.0";
         Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
         Assert.Equal(0, services.PluginRefresh);
+    }
+
+    // NexusAndroid and NexusRelay received the AI apps of the NexusWindows or NexusBrowser row before them, and every AI app
+    // when neither is installed.
+    [Theory]
+    [InlineData(true, null, "codex", "antigravity")]
+    [InlineData(false, null, "antigravity")]
+    [InlineData(false, "antigravity", "")]
+    public async Task AnInstallerOnlyProductIsGivenItsOwnAiApps(bool windows, string? skipped, params string[] expected)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true\n[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=false");
+        profile.Write(@".gemini\config\plugins\nexus-relay\plugin.json", "{}");
+        if (skipped is not null) profile.Write(@".nexus\nexussystem.json", JsonSerializer.Serialize(new { skip = skipped }));
+        var services = new FakeServices(profile.Folders) { Found = ["claude-code", "codex", "antigravity"] };
+        if (!windows) services.Installed.Clear();
+        else services.Loaded = "3.9.5";
+        services.Installed["relay"] = "1.21.0";
+        services.Tags["NexusRelay"] = "v1.21.1";
+        if (!windows) profile.Write(@".codex\config.toml", "");
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(expected, services.RunInstallerTargets);
+    }
+
+    [Fact]
+    public async Task AVersionFileBeingReplacedFailsItsProductAlone()
+    {
+        using var profile = new FakeProfile();
+        var services = new FakeServices(profile.Folders) { Found = [], Installed = { ["free"] = "1.0.0" }, Replacing = "keypad" };
+        services.Installed.Remove("windows");
+        services.Tags["NexusFree"] = "v1.0.0";
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        var rows = Status(profile).GetProperty("products").EnumerateArray().Select(r => (r.GetProperty("key").GetString(), r.GetProperty("state").GetString()));
+        Assert.Equal([("keypad", "failed"), ("free", "success")], rows);
     }
 
     const string LogiLogs = @"AppData\Local\Logi\LogiPluginService\Logs\plugin_logs\";
@@ -2053,6 +2092,12 @@ public class MaintainerTests
         Assert.Equal("skipped", skipped[^1].GetProperty("state").GetString());
         Assert.Equal($"Not due (process {Environment.ProcessId}): the next check is at {next}; the last receipt (success) is kept. Exit code 0.",
             skipped[^1].GetProperty("message").GetString());
+
+        // Written while this PC's clock was a month ahead: no run would have been due before that date.
+        EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.AddDays(30).ToString("O"));
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);
+        downloads = services.Downloads.Count;
 
         // "Check for updates" in the app: the same start checks everything, once, and stays an hourly run.
         File.WriteAllText(MaintenanceUpdates.RequestedPath(profile.Folders), "");

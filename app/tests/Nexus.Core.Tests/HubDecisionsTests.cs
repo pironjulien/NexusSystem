@@ -29,6 +29,15 @@ public sealed class HubDecisionsTests
         Assert.Equal(CheckOutcome.StoreFailed, HubDecisions.Check(true, true, false, false));
     }
 
+    // 1294 x 800 screen pixels at 150 % left some 120 units for a product's page beside its fixed column.
+    [Theory]
+    [InlineData(96u, 1920, 1032, 100, 100, 1294, 800)]
+    [InlineData(192u, 3840, 2064, 100, 100, 2588, 1600)]
+    [InlineData(144u, 1920, 1032, 0, 0, 1920, 1032)]     // larger than the screen: all of it
+    [InlineData(144u, 2560, 1392, 100, 192, 1941, 1200)] // moved up to stay whole
+    public void TheWindowStartsAsLargeAtAnyDisplayScale(uint dpi, int screenWidth, int screenHeight, int x, int y, int width, int height) =>
+        Assert.Equal((x, y, width, height), HubDecisions.StartBounds((100, y == 192 ? 300 : 100), dpi, (0, 0, screenWidth, screenHeight)));
+
     // The button counted any request as "started", even with nothing late, and named a product whose update it had just asked for.
     [Fact]
     public void ALateProductWaitsOnlyWhenItsUpdateWasNotJustAskedFor()

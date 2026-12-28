@@ -49,6 +49,17 @@ public static class HubDecisions
     public static (IReadOnlyList<string> Waiting, bool Started) Late(IReadOnlyCollection<string> late, IReadOnlySet<string> asked) =>
         (late.Where(key => !asked.Contains(key)).ToList(), late.Any(asked.Contains));
 
+    /// <summary>
+    /// The window at start, in screen pixels: 1294 x 800 at 100 % (800 × the golden ratio), as large at any display scale,
+    /// inside the screen's work area.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height) StartBounds((int X, int Y) at, uint dpi, (int X, int Y, int Width, int Height) work)
+    {
+        var width = Math.Min((int)(1294 * dpi / 96), work.Width);
+        var height = Math.Min((int)(800 * dpi / 96), work.Height);
+        return (Math.Clamp(at.X, work.X, work.X + work.Width - width), Math.Clamp(at.Y, work.Y, work.Y + work.Height - height), width, height);
+    }
+
     /// <summary>A Store update counts once Windows has the published version, not when winget says so.</summary>
     public static StoreUpdate Store(bool succeeded, string? installed, string? published) =>
         !succeeded ? StoreUpdate.Failed

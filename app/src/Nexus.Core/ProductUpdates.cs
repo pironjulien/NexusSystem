@@ -43,7 +43,7 @@ public enum UpdateRequest
 }
 
 /// <summary>
-/// The hub requests the installed NexusSystem maintenance task when available for Browser, Windows and Keypad.
+/// The hub requests the installed NexusSystem maintenance task when available, for every product it maintains.
 /// Older installations retain the product-owned update interfaces. The hub never executes an installer.
 /// </summary>
 public static class ProductUpdates

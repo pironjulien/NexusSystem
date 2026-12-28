@@ -21,6 +21,12 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - The number of actions in the last 24 hours is right on a busy day: it stopped at 200.
 - A Codex server whose address or command is followed by a comment is no longer shown as invalid.
 - Replacing an old direct Codex server by its plugin keeps your comments between it and the next section.
+- "Check for updates" also starts the updates of NexusAndroid, NexusRelay and NexusFree when only they are late.
+- Automatic updates of NexusAndroid and NexusRelay reach the AI apps where each one is installed, and only those. They followed the AI
+  apps of NexusWindows or NexusBrowser, so a plugin could stay old, or be added where you had removed it.
+- NexusWindows added to Claude Code without its plugin gets its automatic updates.
+- Automatic updates go on after the PC's clock was wrong for a while, and when NexusKeypad is being replaced at the same moment.
+- The app's window opens at the right size on a screen set to 125 %, 150 % or more. It was too small to show a product's page.
 - `"skip": "browser"` in `nexussystem.json`, a single name without brackets, is respected by the app and the maintenance too.
 
 ## [app 1.0.42.0] - 2026-12-28
