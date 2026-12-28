@@ -11,5 +11,6 @@ runs administrator commands lives in each product's repository, which has its ow
 [NexusFree](https://github.com/pironjulien/NexusFree/security).
 
 To report a vulnerability in this marketplace (for example a launcher that runs something other than the pinned
-native release), use GitHub's private vulnerability reporting on this repository ("Security" tab → "Report a
-vulnerability"). Please do not open a public issue.
+native release), use
+[GitHub private vulnerability reporting](https://github.com/pironjulien/NexusSystem/security/advisories/new).
+Please do not open a public issue.

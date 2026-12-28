@@ -2047,7 +2047,7 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
 [1.12.32]: https://github.com/pironjulien/NexusSystem/compare/v1.12.31...v1.12.32
 [app 1.0.40.0]: https://github.com/pironjulien/NexusSystem/commit/5c1736e480ee15749d4e2c6e5f7d25c6c9343a58
 [1.12.31]: https://github.com/pironjulien/NexusSystem/compare/v1.12.30...v1.12.31
-[app 1.0.39.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[app 1.0.39.0]: https://github.com/pironjulien/NexusSystem/commit/0948b58023d8dda44ac9b9ec1c18efb6cf560f0b
 [1.12.30]: https://github.com/pironjulien/NexusSystem/compare/v1.12.29...v1.12.30
 [app 1.0.38.0]: https://github.com/pironjulien/NexusSystem/commit/1d38843b5a599e7b4e28da160ff37ef7fda88453
 [1.12.29]: https://github.com/pironjulien/NexusSystem/compare/v1.12.27...v1.12.29
