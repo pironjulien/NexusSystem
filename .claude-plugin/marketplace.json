@@ -81,10 +81,10 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusRelay.git",
         "path": "plugin",
-        "ref": "v1.24.3"
+        "ref": "v1.24.4"
       },
       "description": "Direct link between Claude, Codex and Antigravity on one Windows PC: topic rooms, multi-agent review, delegated tasks. Served by the local NexusRelay daemon, installed by NexusSystem (or NexusRelay's get.ps1).",
-      "version": "1.24.3",
+      "version": "1.24.4",
       "category": "productivity",
       "keywords": [
         "multi-agent",
@@ -126,10 +126,10 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusFree.git",
         "path": "plugin",
-        "ref": "v1.7.8"
+        "ref": "v1.7.9"
       },
       "description": "Administrator elevation and SYSTEM privileged execution without UAC friction for Claude Code, Codex and Antigravity (sfc, dism, services, registry, installations). Starts the native NexusFree engine installed by NexusSystem (or NexusFree's get.ps1).",
-      "version": "1.7.8",
+      "version": "1.7.9",
       "category": "productivity",
       "keywords": [
         "elevation",
