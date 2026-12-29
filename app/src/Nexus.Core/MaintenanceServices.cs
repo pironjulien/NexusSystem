@@ -647,8 +647,8 @@ public partial class MaintenanceServices(UserFolders folders)
         PluginMaintenance.Current(product, routes, published, Folders);
 
     /// <summary>Refreshes the public catalogue plugins of the routes that use them (Codex and Claude Code).</summary>
-    public virtual Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, CancellationToken cancel) =>
-        Task.Run(() => PluginMaintenance.Refresh(product, routes, Folders, TestRelease?.Catalog, catalogues, Clock), cancel);
+    public virtual Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, CancellationToken cancel) =>
+        Task.Run(() => PluginMaintenance.Refresh(product, routes, published, Folders, TestRelease?.Catalog, catalogues, Clock), cancel);
 
     /// <summary>
     /// How long one AI app command line may take. The task stops the whole run after 30 minutes

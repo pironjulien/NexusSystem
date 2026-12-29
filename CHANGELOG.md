@@ -36,6 +36,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - A PATH folder that your account may not list no longer stops the install or the updates of the Codex plugins.
 - The app no longer reads the whole NexusWindows engine again every few seconds while it is open, only when it changed.
 - A product's activity reads right when there is a single action or a single failure.
+- Automatic updates no longer install a Codex plugin again when it already has the right version: open Codex conversations could lose
+  its hooks. After a real update, the maintenance result says that they need reopening.
 
 ## [app 1.0.42.0] - 2026-12-28
 

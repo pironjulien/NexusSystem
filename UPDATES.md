@@ -44,7 +44,9 @@ installers are reported explicitly rather than run with guessed arguments. User 
 
 An hourly run with nothing new only checks: the published versions, the public catalogues (compared with those of the
 last refresh) and the plugin files on disk. The AI apps' own plugin commands run when one of them changed, when a file
-is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run.
+is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run. A Codex plugin
+already at the published version is not added again. After a real update, Codex conversations opened before it keep their
+former connection, and their hooks may stop, until they are reopened.
 
 "Check for updates" in the app starts the task and leaves `~\.nexus\nexussystem\maintenance\requested`: that run checks
 everything even less than an hour after the last one, and removes the file. It is still an hourly run, not a forced one.

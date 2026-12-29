@@ -17,9 +17,10 @@ public static partial class PluginMaintenance
 {
     const string Catalog = "pironjulien/NexusSystem";
 
+    /// <param name="published">The published version: Codex plugins already at it are left in place.</param>
     /// <param name="testCatalog">Tests only (--test-catalog): the local catalogue Codex may read in place.</param>
     /// <param name="run">What this run already refreshed: each AI app's catalogue once, not once per product.</param>
-    public static void Refresh(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, UserFolders folders, string? testCatalog = null,
+    public static void Refresh(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, UserFolders folders, string? testCatalog = null,
         CatalogueRefresh? run = null, StepClock? clock = null)
     {
         run ??= new CatalogueRefresh();
@@ -45,11 +46,12 @@ public static partial class PluginMaintenance
                     continue;
                 }
                 if (source == CodexCatalogue.Failed) throw new InvalidOperationException($"Codex catalogue refresh failed ({failure}).");
-                if (CodexPlugin(codex, plugin, folders, clock, out var version) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
+                // A test release may change its files without changing its version: always added again.
+                if (CodexPlugin(codex, plugin, source == CodexCatalogue.TestCatalog ? null : published, folders, clock, out var version) is { } problem) throw new InvalidOperationException($"Codex plugin refresh failed ({problem}).");
                 // Read from the files just checked, never from `codex plugin list`: that command first downloads Codex's
                 // whole remote catalogue when its three-hour copy is stale (129 s of a run on 2026-12-22).
                 route.PluginVersion = version;
-                route.Reason = "Plugin files verified; active conversations may still require reloading.";
+                route.Reason = "Plugin files verified; Codex conversations opened before an update keep their former connection, and their hooks may stop, until they are reopened.";
             }
             else if (route.Key == "claude-code")
             {
@@ -93,8 +95,7 @@ public static partial class PluginMaintenance
         {
             if (route.Key == "codex")
             {
-                var cache = Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", Declarations.Marketplace, plugin, published);
-                if (!CodexPluginInstalled(plugin, cache, folders)) return false;
+                if (!CodexPluginAt(plugin, published, folders)) return false;
             }
             else if (route.Key == "claude-code")
             {
@@ -168,9 +169,14 @@ public static partial class PluginMaintenance
         return (source, origin, null);
     }
 
-    /// <summary>The plugin added again through Codex and checked in its cache; null when done, else why not.</summary>
-    static string? CodexPlugin(CodexCommands codex, string name, UserFolders folders, StepClock clock, out string? version)
+    /// <summary>
+    /// The plugin added again through Codex and checked in its cache; null when done, else why not. Already at the
+    /// published version, it is not added: Codex would replace its folder under the conversations in progress.
+    /// </summary>
+    internal static string? CodexPlugin(CodexCommands codex, string name, string? published, UserFolders folders, StepClock clock, out string? version)
     {
+        version = published;
+        if (published is not null && CodexPluginAt(name, published, folders)) return null;
         version = null;
         var id = name + "@" + Declarations.Marketplace;
         string[] add = ["plugin", "add", id, "--json"];
@@ -227,6 +233,10 @@ public static partial class PluginMaintenance
         var cache = Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", Declarations.Marketplace, name);
         return Directory.Exists(cache) && Directory.EnumerateDirectories(cache).Any(version => CodexPluginInstalled(name, version, folders));
     }
+
+    /// <summary>That very version of the plugin is in Codex's cache, whole, and the plugin is enabled.</summary>
+    static bool CodexPluginAt(string name, string version, UserFolders folders) => CodexPluginInstalled(name,
+        Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", Declarations.Marketplace, name, version), folders);
 
     /// <summary>The plugin is enabled in config.toml and its cached files hold the guide and server its manifest names.</summary>
     public static bool CodexPluginInstalled(string name, string installedPath, UserFolders folders) =>

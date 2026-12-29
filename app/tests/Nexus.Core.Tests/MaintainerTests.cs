@@ -181,7 +181,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public (bool Installed, bool Running) Logi = (true, true);
     public override (bool Installed, bool Running) LogiPluginService() => Logi;
 
-    public override Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, CancellationToken cancel)
+    public override Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, CancellationToken cancel)
     {
         PluginRefresh++;
         var route = Assert.Single(routes);
@@ -1744,6 +1744,34 @@ public class MaintainerTests
         Assert.Equal(1, calls);
         Assert.Equal(["codex plugin marketplace upgrade nexus-plugins: exit code 1: fatal: unable to access 'https://github.com/': Could not resolve host"], log);
         Assert.False(CodexCommands.Busy((0, "", CodexBusy)));
+    }
+
+    // Every refresh added the plugin again, its version already right: Codex replaced its folder under open conversations.
+    [Fact]
+    public void ACodexPluginAlreadyAtThePublishedVersionIsNotAddedAgain()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        const string cache = @".codex\plugins\cache\nexus-plugins\nexus-relay\1.25.1\";
+        profile.Write(cache + @".codex-plugin\plugin.json", """{"name":"nexus-relay","version":"1.25.1","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
+        profile.Write(cache + ".codex-mcp.json", "{}");
+        var guide = profile.Write(cache + @"skills\nexus-relay\SKILL.md", "guide");
+        var added = 0;
+        var codex = new CodexCommands(Path.Combine(profile.Root, "absent.exe"), null, arguments =>
+        {
+            Assert.Equal(["plugin", "add", "nexus-relay@nexus-plugins", "--json"], arguments);
+            added++;
+            return (0, JsonSerializer.Serialize(new { pluginId = "nexus-relay@nexus-plugins", installedPath = Path.Combine(profile.Root, cache) }), "");
+        });
+        string? Add(string? published, out string? version) => PluginMaintenance.CodexPlugin(codex, "nexus-relay", published, profile.Folders, new StepClock(), out version);
+        Assert.Null(Add("1.25.1", out var version));
+        Assert.Equal((0, "1.25.1"), (added, version));
+        Assert.Null(Add("1.25.2", out version));  // a real update is never put off
+        Assert.Equal((1, "1.25.1"), (added, version));
+        Assert.Null(Add(null, out _));  // a test release
+        Assert.Equal(2, added);
+        File.Delete(guide);  // the right version, but not whole
+        Assert.NotNull(Add("1.25.1", out _));
+        Assert.Equal(3, added);
     }
 
     [Fact]

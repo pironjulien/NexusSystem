@@ -512,7 +512,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     }
                     else
                     {
-                        await services.MaintainPluginsAsync(product, routes, cancel).ConfigureAwait(false);
+                        await services.MaintainPluginsAsync(product, routes, published, cancel).ConfigureAwait(false);
                         var late = routes.Where(r => r.State != "kept" &&
                             (!Version.TryParse(r.PluginVersion, out var plugin) || plugin < ReleaseRules.Number(published))).ToList();
                         if (late.Count > 0)
@@ -626,7 +626,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             row.PluginsRefreshedAt = When(before!.Value.Text("pluginsRefreshedAt"));
                         else
                         {
-                            await services.MaintainPluginsAsync(product, active, cancel).ConfigureAwait(false);
+                            await services.MaintainPluginsAsync(product, active, published, cancel).ConfigureAwait(false);
                             row.PluginsRefreshedAt = DateTimeOffset.UtcNow;
                         }
                         row.PluginsCatalogue = stamp;
