@@ -54,6 +54,17 @@ function Initialize-NexusCaptureOutput([string]$Path, [string]$ProjectRoot) {
         ConvertTo-Json | Set-Content -LiteralPath $approved.Marker -Encoding UTF8
     $approved.Path
 }
+function Assert-NexusCaptureSize([string]$Folder, [string]$Size) {
+    # The size asked for is the window's content; its title bar adds a few dozen pixels to the height.
+    $width, $height = $Size -split 'x' | ForEach-Object { [int]$_ }
+    $wrong = foreach ($picture in Get-ChildItem -LiteralPath $Folder -Filter *.png) {
+        $header = [IO.File]::ReadAllBytes($picture.FullName)[16..23]  # PNG: width then height, big-endian
+        [Array]::Reverse($header)
+        $h, $w = [BitConverter]::ToInt32($header, 0), [BitConverter]::ToInt32($header, 4)
+        if ($w -ne $width -or $h -lt $height -or $h -gt $height + 120) { "$($picture.Name) is $w x $h" }
+    }
+    if ($wrong) { throw "Pictures not at the size asked for ($width x $height, plus the title bar): $($wrong -join ', '). Run the capture again." }
+}
 function Get-NexusPreviousVersion([version]$Version) {
     # The version just before this one, x.y.0 and x.0.0 included: always older, so that the update button shows.
     if ($Version.Build -gt 0) { "$($Version.Major).$($Version.Minor).$($Version.Build - 1)" }
@@ -184,4 +195,6 @@ try {
     }
 }
 if ($changed) { throw 'A NexusSystem window took the foreground during the capture.' }
+# Only a size asked for: Windows keeps the default window within a small screen (the CI runners'), which is fine there.
+if ($PSBoundParameters.ContainsKey('Size')) { Assert-NexusCaptureSize $Out $Size }
 Write-Host "$((Get-ChildItem -LiteralPath $Out -Filter *.png).Count) pictures in $Out, foreground never taken"

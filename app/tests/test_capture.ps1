@@ -52,6 +52,19 @@ try {
         if ($previous -ne $pair[1]) { throw "The version before $($pair[0]) was $previous, expected $($pair[1])." }
         $script:checks++
     }
+    # A set asked for at 1920 x 1080 once came out at 2560 x 1440 and looked like any other.
+    $sizes = Join-Path $fixture 'sizes'
+    New-Item -ItemType Directory -Path $sizes | Out-Null
+    foreach ($case in @(@(1920, 1117, $true), @(2560, 1440, $false), @(1920, 1440, $false), @(1920, 1000, $false))) {
+        $width, $height, $right = $case
+        $png = [byte[]]::new(24)
+        $png[18] = $width -shr 8; $png[19] = $width -band 255; $png[22] = $height -shr 8; $png[23] = $height -band 255
+        [IO.File]::WriteAllBytes((Join-Path $sizes 'home-fr-dark.png'), $png)
+        $refused = $null
+        try { Assert-NexusCaptureSize $sizes '1920x1080' } catch { $refused = $_.Exception.Message }
+        if ($right -ne ($null -eq $refused) -or ($refused -and $refused -notmatch "home-fr-dark\.png is $width x $height")) { throw "A $width x $height picture: '$refused'." }
+        $script:checks++
+    }
     Write-Host "Capture output: $script:checks guard scenarios passed; no native capture or user data accessed."
 } finally {
     if (-not ([IO.Path]::GetFullPath($fixture)).StartsWith($temporaryRoot, [StringComparison]::OrdinalIgnoreCase) -or

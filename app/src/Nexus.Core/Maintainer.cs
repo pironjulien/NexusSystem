@@ -99,7 +99,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     services.Errors.Error($"Engine {services.ManagerVersion}: the last receipt {MaintenanceUpdates.StatusPath(Folders)} was unreadable and is replaced", error);
                 }
                 state.Refused = RefusedBefore(previous);  // kept through runs that never reach the engine check (offline)
-                state.LeftOut = LeftOutBefore(previous);
                 if (LocalSettings.AutoUpdateDisabled(Folders))
                 {
                     state.State = "disabled";
@@ -200,7 +199,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         }
                     }
                 }
-                if (bootstrap is null) await MaintainProductsAsync(state, previous, work, cancel).ConfigureAwait(false);
+                if (bootstrap is null) await MaintainProductsAsync(state, previous, work, force, cancel).ConfigureAwait(false);
                 if (refusedNow && state.Refused is { } waiting)
                 {
                     if (state.State == "success") state.State = "pending";
@@ -316,12 +315,8 @@ public sealed partial class Maintainer(MaintenanceServices services)
         }
         await using (gate.ConfigureAwait(false))
         {
-            JsonElement? last = null;
-            try { last = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders)); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { /* replaced below */ }
             var state = new MaintenanceReceipt
             {
-                LeftOut = LeftOutBefore(last),
                 ManagerVersion = services.ManagerVersion, Mode = mode, State = "failed", Retryable = true, DurationMs = 0,
                 Latest = successor.Version, Catalogue = successor.Tag, NextCheckAt = DateTimeOffset.UtcNow.AddMinutes(15),
                 Refused = new RefusedEngine(successor.Version, successor.Sha256, DateTimeOffset.UtcNow),
@@ -362,11 +357,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
     static RefusedEngine? RefusedBefore(JsonElement? previous) =>
         previous?.Item("refusedEngine") is { ValueKind: JsonValueKind.Object } refused && refused.Text("version") is { } version &&
         refused.Text("sha256") is { } sha256 && When(refused.Text("at")) is { } at ? new RefusedEngine(version, sha256, at) : null;
-
-    static Dictionary<string, List<string>> LeftOutBefore(JsonElement? previous) =>
-        previous?.Item("leftOut") is { ValueKind: JsonValueKind.Object } products
-            ? products.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Array)
-                .ToDictionary(p => p.Name, p => p.Value.EnumerateArray().Select(ai => ai.ToString()).ToList()) : [];
 
     /// <summary>The run holding maintenance.lock, as it wrote itself there: engine, process, mode and start.</summary>
     public static string LockHolder(string lockPath)
@@ -426,7 +416,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
     internal static string Blocker(LoadedEngines loaded) =>
         (loaded.Unknown ? "unattested;" : "") + string.Join(',', loaded.Running.Order(StringComparer.Ordinal));
 
-    async Task MaintainProductsAsync(MaintenanceReceipt state, JsonElement? previous, string work, CancellationToken cancel)
+    async Task MaintainProductsAsync(MaintenanceReceipt state, JsonElement? previous, string work, bool force, CancellationToken cancel)
     {
         var skip = LocalSettings.Read(Folders).Skip;
         var found = services.FindAiApps();
@@ -473,26 +463,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     if (!ReleaseRules.StableTag().IsMatch(tag)) throw new InvalidDataException("Invalid published version.");
                     var published = ReleaseRules.TagVersion(tag);
                     simple.PublishedVersion = published;
-                    // The AI apps an earlier update left out get this version's installer once they can be read, versions equal or not.
                     var newer = ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly);
-                    var owed = state.LeftOut.GetValueOrDefault(product.Key) ?? [];
                     var configured = every.Where(r => r.State is not ("missing" or "disabled")).Select(r => r.Key).ToList();
-                    if (newer) state.LeftOut[product.Key] = owed = [.. owed.Union(unread.Keys)];
-                    else configured = [.. configured.Intersect(owed)];
+                    if (!newer) configured = [.. configured.Where(ai => ai == "antigravity" && published == installedOnly && RelayBridgeLost(product))];
                     if (newer || configured.Count > 0)
                     {
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
                         // Its own AI apps only, none included: without a list, the installer configures every one it finds.
-                        // One that cannot be read is left out and said below: the engine is updated all the same.
+                        // One that cannot be read is not in it and is said below: the engine is updated all the same. It starts that
+                        // engine by a stable path or address, and gets its own files with the next version.
                         installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, string.Join(',', configured), cancel).ConfigureAwait(false);
                         var (after, unreadAfter) = ReadProfiles(product, found, skip);  // as the installer left them
                         every.Clear();
                         every.AddRange(after);
-                        state.LeftOut[product.Key] = [.. owed.Intersect(unread.Keys)];
                         foreach (var (ai, why) in unreadAfter) unread.TryAdd(ai, why);
                     }
-                    else state.LeftOut[product.Key] = [.. owed.Intersect(unread.Keys)];
                     simple.State = "success";
                     simple.Message = "Published version installed.";
                     if (product.Key == "keypad") CheckKeypadLoad(simple, installedOnly);
@@ -512,7 +498,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     }
                     else
                     {
-                        await services.MaintainPluginsAsync(product, routes, published, cancel).ConfigureAwait(false);
+                        await services.MaintainPluginsAsync(product, routes, force ? null : published, cancel).ConfigureAwait(false);
                         var late = routes.Where(r => r.State != "kept" &&
                             (!Version.TryParse(r.PluginVersion, out var plugin) || plugin < ReleaseRules.Number(published))).ToList();
                         if (late.Count > 0)
@@ -626,7 +612,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             row.PluginsRefreshedAt = When(before!.Value.Text("pluginsRefreshedAt"));
                         else
                         {
-                            await services.MaintainPluginsAsync(product, active, published, cancel).ConfigureAwait(false);
+                            await services.MaintainPluginsAsync(product, active, force ? null : published, cancel).ConfigureAwait(false);
                             row.PluginsRefreshedAt = DateTimeOffset.UtcNow;
                         }
                         row.PluginsCatalogue = stamp;
@@ -861,6 +847,13 @@ public sealed partial class Maintainer(MaintenanceServices services)
         }
         return (read, unreadable);
     }
+
+    /// <summary>
+    /// Antigravity starts NexusRelay's bridge (its message delivery) from a versioned engine folder, the only declaration that
+    /// names one. An update made while Antigravity could not be read may have removed that folder: the installer writes it again.
+    /// </summary>
+    bool RelayBridgeLost(MaintenanceProduct product) => product.Key == "relay" &&
+        JsonFiles.Read(Path.Combine(Folders.AntigravityPlugins, "nexus-relay", "sidecars", "relay", "sidecar.json"))?.Text("command") is { } engine && !File.Exists(engine);
 
     /// <summary>An AI app that cannot be read fails the row, whatever was updated without it.</summary>
     static void SayUnread(MaintenanceRow row, Dictionary<string, string> unreadable)

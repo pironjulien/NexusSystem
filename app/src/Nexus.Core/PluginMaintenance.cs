@@ -17,10 +17,10 @@ public static partial class PluginMaintenance
 {
     const string Catalog = "pironjulien/NexusSystem";
 
-    /// <param name="published">The published version: Codex plugins already at it are left in place.</param>
+    /// <param name="published">The published version: Codex plugins whole at it are left in place. Null (a forced run): added again.</param>
     /// <param name="testCatalog">Tests only (--test-catalog): the local catalogue Codex may read in place.</param>
     /// <param name="run">What this run already refreshed: each AI app's catalogue once, not once per product.</param>
-    public static void Refresh(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, UserFolders folders, string? testCatalog = null,
+    public static void Refresh(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string? published, UserFolders folders, string? testCatalog = null,
         CatalogueRefresh? run = null, StepClock? clock = null)
     {
         run ??= new CatalogueRefresh();
@@ -170,7 +170,7 @@ public static partial class PluginMaintenance
     }
 
     /// <summary>
-    /// The plugin added again through Codex and checked in its cache; null when done, else why not. Already at the
+    /// The plugin added again through Codex and checked in its cache; null when done, else why not. Whole at the
     /// published version, it is not added: Codex would replace its folder under the conversations in progress.
     /// </summary>
     internal static string? CodexPlugin(CodexCommands codex, string name, string? published, UserFolders folders, StepClock clock, out string? version)
@@ -234,9 +234,23 @@ public static partial class PluginMaintenance
         return Directory.Exists(cache) && Directory.EnumerateDirectories(cache).Any(version => CodexPluginInstalled(name, version, folders));
     }
 
-    /// <summary>That very version of the plugin is in Codex's cache, whole, and the plugin is enabled.</summary>
-    static bool CodexPluginAt(string name, string version, UserFolders folders) => CodexPluginInstalled(name,
-        Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", Declarations.Marketplace, name, version), folders);
+    /// <summary>
+    /// That very version of the plugin is in Codex's cache and enabled: its manifest says so, not only its folder's name, and the
+    /// guide, server and hooks file it declares can be read. Anything else is for `codex plugin add` to repair.
+    /// </summary>
+    static bool CodexPluginAt(string name, string version, UserFolders folders)
+    {
+        var path = Path.Combine(Path.GetDirectoryName(folders.CodexConfig)!, "plugins", "cache", Declarations.Marketplace, name, version);
+        try
+        {
+            if (!CodexPluginInstalled(name, path, folders) || JsonFiles.Read(Path.Combine(path, ".codex-plugin", "plugin.json")) is not { } manifest) return false;
+            string Declared(string key) => Path.Combine(path, manifest.Text(key)!);
+            return manifest.Text("version") == version && File.ReadAllText(Path.Combine(Declared("skills"), name, "SKILL.md")).Length > 0 &&
+                JsonFiles.Read(Declared("mcpServers"))?.Item("mcpServers")?.Item(name) is { ValueKind: JsonValueKind.Object } &&
+                (manifest.Text("hooks") is null || JsonFiles.Read(Declared("hooks")) is not null);
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException) { return false; }
+    }
 
     /// <summary>The plugin is enabled in config.toml and its cached files hold the guide and server its manifest names.</summary>
     public static bool CodexPluginInstalled(string name, string installedPath, UserFolders folders) =>

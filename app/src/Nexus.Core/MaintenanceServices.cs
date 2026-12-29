@@ -646,8 +646,9 @@ public partial class MaintenanceServices(UserFolders folders)
     public virtual bool PluginsCurrent(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published) =>
         PluginMaintenance.Current(product, routes, published, Folders);
 
-    /// <summary>Refreshes the public catalogue plugins of the routes that use them (Codex and Claude Code).</summary>
-    public virtual Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, CancellationToken cancel) =>
+    /// <summary>Refreshes the public catalogue plugins of the routes that use them (Codex and Claude Code). A Codex plugin whole
+    /// at the published version is left in place; null (a forced run): added again all the same.</summary>
+    public virtual Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string? published, CancellationToken cancel) =>
         Task.Run(() => PluginMaintenance.Refresh(product, routes, published, Folders, TestRelease?.Catalog, catalogues, Clock), cancel);
 
     /// <summary>

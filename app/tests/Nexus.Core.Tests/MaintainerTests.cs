@@ -20,6 +20,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public Dictionary<string, string> Sources = new() { ["windows"] = "release", ["browser"] = "release" };
     public IReadOnlyList<string> Found = ["codex", "claude-code"];
     public string? PluginVersion = "3.9.5";
+    public List<string?> PluginsAt = [];
     public string Loaded = "3.9.4";
     public bool NetworkFailure, InstallerFailure, InstallerThrows;
     public int Installs, PluginRefresh, EngineRuns;
@@ -181,9 +182,10 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public (bool Installed, bool Running) Logi = (true, true);
     public override (bool Installed, bool Running) LogiPluginService() => Logi;
 
-    public override Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string published, CancellationToken cancel)
+    public override Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string? published, CancellationToken cancel)
     {
         PluginRefresh++;
+        PluginsAt.Add(published);
         var route = Assert.Single(routes);
         Assert.Equal("codex", route.Key);
         route.PluginVersion = PluginVersion;
@@ -1077,23 +1079,60 @@ public class MaintainerTests
         Assert.Contains($"{unreadable}: its configuration could not be read", row.GetProperty("message").GetString());
         if (unreadable == "antigravity") Assert.Equal("1.21.1", row.GetProperty("profiles")[0].GetProperty("pluginVersion").GetString());  // Codex's plugin was looked at
 
-        // Same version, still unreadable: said again, nothing installed. A run that checks nothing (offline, updates off) forgets nothing.
+        // Same version, still unreadable: said again, nothing installed. Readable again: no longer failed, nothing to install.
         Assert.Equal(1, await Run());
-        services.NetworkFailure = true;
-        Assert.Equal(1, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
-        services.NetworkFailure = false;
-        var choices = profile.Write(@".nexus\nexussystem.json", """{"autoUpdate":false}""");
-        Assert.Equal(0, await Run());
-        File.Delete(choices);
-        Assert.Equal([other], services.RunInstallerTargets);
-        // Readable again: the installer of that same version runs for it alone, once.
         if (unreadable == "codex") profile.Write(@".codex\config.toml", "[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
         else profile.Write(@".gemini\config\plugins\nexus-relay\mcp_config.json", "{}");
         Assert.Equal(0, await Run());
-        Assert.Equal(0, await Run());
-        Assert.Equal([other, unreadable], services.RunInstallerTargets);
+        Assert.Equal([other], services.RunInstallerTargets);
 
         Task<int> Run() => new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken);
+    }
+
+    // Antigravity starts NexusRelay's bridge from a versioned folder, which an update made without Antigravity may remove. Read
+    // from the disk at each run: nothing to remember, so nothing lost by a stopped run, an app skipped for a while or an older release.
+    [Fact]
+    public async Task RelaysBridgeInAntigravityIsRepairedOnceItsEngineIsGone()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        profile.Write(@".gemini\config\plugins\nexus-relay\plugin.json", "{}");
+        var config = profile.Write(@".gemini\config\plugins\nexus-relay\mcp_config.json", "{ not json");
+        var engine = profile.Write(@"AppData\Local\NexusRelay\versions\old\NexusRelay.exe", "engine");
+        profile.Write(@".gemini\config\plugins\nexus-relay\sidecars\relay\sidecar.json", JsonSerializer.Serialize(new { command = engine }));
+        var services = new FakeServices(profile.Folders) { Found = ["codex", "antigravity"] };
+        services.Installed.Clear();
+        services.Installed["relay"] = "1.21.1";
+        services.Tags["NexusRelay"] = "v1.21.1";
+        async Task Runs(int code, params string[] targets)
+        {
+            services.RunInstallerTargets.Clear();
+            Assert.Equal(code, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+            Assert.Equal(targets, services.RunInstallerTargets);
+        }
+        File.Delete(engine);
+        await Runs(1);  // still unreadable: named, nothing run
+        File.WriteAllText(config, "{}");
+        var choices = profile.Write(@".nexus\nexussystem.json", """{"skip":["antigravity"]}""");
+        await Runs(0);
+        File.Delete(choices);
+        services.Tags["NexusRelay"] = "v1.21.0";
+        await Runs(0);  // a withdrawn release: never an older engine
+        services.Tags["NexusRelay"] = "v1.21.1";
+        await Runs(0, "antigravity");
+        File.WriteAllText(engine, "engine");
+        await Runs(0);
+    }
+
+    [Theory]
+    [InlineData(false, "3.9.5")]
+    [InlineData(true, null)]
+    public async Task OnlyAForcedRunAddsCurrentPluginsAgain(bool force, string? published)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Found = ["codex"], NothingRuns = true };
+        services.Installed["windows"] = "3.9.5";
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, force, TestContext.Current.CancellationToken));
+        Assert.Equal([published], services.PluginsAt);
     }
 
     // The plugin of the AI apps that can be read stayed late as long as another one could not be, whatever the engine's version.
@@ -1605,8 +1644,8 @@ public class MaintainerTests
     {
         using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
         const string cache = @".codex\plugins\cache\nexus-plugins\nexus-windows\3.9.5\";
-        profile.Write(cache + @".codex-plugin\plugin.json", """{"name":"nexus-windows","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
-        profile.Write(cache + ".codex-mcp.json", "{}");
+        profile.Write(cache + @".codex-plugin\plugin.json", """{"name":"nexus-windows","version":"3.9.5","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
+        profile.Write(cache + ".codex-mcp.json", """{"mcpServers":{"nexus-windows":{"command":"cmd.exe"}}}""");
         var guide = profile.Write(cache + @"skills\nexus-windows\SKILL.md", "guide");
         var claude = Path.GetDirectoryName(profile.Write(@"claude-cache\skills\nexus-windows\SKILL.md", "guide"))!;
         claude = Path.GetFullPath(Path.Combine(claude, "..", ".."));
@@ -1753,7 +1792,7 @@ public class MaintainerTests
         using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
         const string cache = @".codex\plugins\cache\nexus-plugins\nexus-relay\1.25.1\";
         profile.Write(cache + @".codex-plugin\plugin.json", """{"name":"nexus-relay","version":"1.25.1","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
-        profile.Write(cache + ".codex-mcp.json", "{}");
+        profile.Write(cache + ".codex-mcp.json", """{"mcpServers":{"nexus-relay":{"url":"http://127.0.0.1:16181/mcp"}}}""");
         var guide = profile.Write(cache + @"skills\nexus-relay\SKILL.md", "guide");
         var added = 0;
         var codex = new CodexCommands(Path.Combine(profile.Root, "absent.exe"), null, arguments =>
@@ -1767,11 +1806,44 @@ public class MaintainerTests
         Assert.Equal((0, "1.25.1"), (added, version));
         Assert.Null(Add("1.25.2", out version));  // a real update is never put off
         Assert.Equal((1, "1.25.1"), (added, version));
-        Assert.Null(Add(null, out _));  // a test release
+        Assert.Null(Add(null, out _));  // a test release, or a forced run
         Assert.Equal(2, added);
         File.Delete(guide);  // the right version, but not whole
         Assert.NotNull(Add("1.25.1", out _));
         Assert.Equal(3, added);
+    }
+
+    // The folder's name alone was believed: a manifest of another version or a file cut short was never repaired.
+    [Theory]
+    [InlineData(@".codex-plugin\plugin.json", """{"name":"nexus-relay","version":"1.25.0","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""")]
+    [InlineData(@".codex-plugin\plugin.json", """{"name":"nexus-relay","ver""")]
+    [InlineData(@".codex-plugin\plugin.json", """{"name":"nexus-relay","version":"1.25.1","skills":"./skills/","mcpServers":"./.codex-mcp.json","hooks":"./hooks.json"}""")]
+    [InlineData(".codex-mcp.json", "{}")]
+    [InlineData(".codex-mcp.json", "")]
+    [InlineData(".codex-mcp.json", """{"mcpServers":{"nexus-re""")]
+    [InlineData(@"skills\nexus-relay\SKILL.md", "")]
+    public void ACodexPluginThatIsNotWholeIsAddedAgain(string damaged, string content)
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        const string cache = @".codex\plugins\cache\nexus-plugins\nexus-relay\1.25.1\";
+        void Whole()
+        {
+            profile.Write(cache + @".codex-plugin\plugin.json", """{"name":"nexus-relay","version":"1.25.1","skills":"./skills/","mcpServers":"./.codex-mcp.json"}""");
+            profile.Write(cache + ".codex-mcp.json", """{"mcpServers":{"nexus-relay":{"url":"http://127.0.0.1:16181/mcp"}}}""");
+            profile.Write(cache + @"skills\nexus-relay\SKILL.md", "guide");
+        }
+        Whole();
+        profile.Write(cache + damaged, content);
+        var added = 0;
+        var codex = new CodexCommands(Path.Combine(profile.Root, "absent.exe"), null, _ =>
+        {
+            added++;
+            Whole();
+            return (0, JsonSerializer.Serialize(new { pluginId = "nexus-relay@nexus-plugins", installedPath = Path.Combine(profile.Root, cache) }), "");
+        });
+        Assert.Null(PluginMaintenance.CodexPlugin(codex, "nexus-relay", "1.25.1", profile.Folders, new StepClock(), out var version));
+        Assert.Null(PluginMaintenance.CodexPlugin(codex, "nexus-relay", "1.25.1", profile.Folders, new StepClock(), out version));
+        Assert.Equal((1, "1.25.1"), (added, version));
     }
 
     [Fact]

@@ -44,16 +44,19 @@ installers are reported explicitly rather than run with guessed arguments. User 
 
 An hourly run with nothing new only checks: the published versions, the public catalogues (compared with those of the
 last refresh) and the plugin files on disk. The AI apps' own plugin commands run when one of them changed, when a file
-is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run. A Codex plugin
-already at the published version is not added again. After a real update, Codex conversations opened before it keep their
-former connection, and their hooks may stop, until they are reopened.
+is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run. Outside a forced
+run, a Codex plugin whose manifest is at the published version and whose declared files can be read is not added again. After
+a real update, Codex conversations opened before it keep their former connection, and their hooks may stop, until they are
+reopened.
 
 "Check for updates" in the app starts the task and leaves `~\.nexus\nexussystem\maintenance\requested`: that run checks
 everything even less than an hour after the last one, and removes the file. It is still an hourly run, not a forced one.
 
 An AI app whose configuration cannot be read fails the product's row, which names it; the engine and the other AI apps are
-updated all the same. The products whose installer writes to the AI apps (NexusAndroid, NexusRelay, NexusFree) run it again for
-that app alone once it can be read (`leftOut` in the receipt).
+updated all the same, and the row stays failed as long as that app cannot be read. NexusAndroid, NexusRelay and NexusFree, whose
+installer writes to the AI apps, are declared there by a stable path or address: that app keeps working with the new engine and
+gets its own files with the next version. One exception, repaired by the installer once Antigravity can be read: NexusRelay's
+bridge, when the versioned engine that Antigravity starts for it is gone.
 
 To request maintenance immediately, an agent runs the task's engine past its hourly pause, then waits for its exit
 code: `$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0]; (Start-Process $a.Execute -ArgumentList

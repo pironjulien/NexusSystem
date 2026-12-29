@@ -13,7 +13,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - "Check for updates" says "Everything is up to date" when nothing is late. For a late product, it names it and says that the
   maintenance is running, without promising an update that the maintenance may leave to you.
 - An AI app whose configuration cannot be read no longer keeps the products old in the others: engines and plugins are updated
-  there, the unreadable app is named, and it gets its own update once it can be read again.
+  there, and the unreadable app is named until it can be read. NexusRelay's message delivery to Antigravity is repaired then, if an
+  update removed the engine it started.
 - Leaving the page during a Microsoft Store update no longer offers that update again while it is still being installed.
 - The Claude Desktop extension of NexusBrowser downloads again: its file had changed name. On an ARM64 PC, every product now gives
   its ARM64 extension.
@@ -36,8 +37,8 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 - A PATH folder that your account may not list no longer stops the install or the updates of the Codex plugins.
 - The app no longer reads the whole NexusWindows engine again every few seconds while it is open, only when it changed.
 - A product's activity reads right when there is a single action or a single failure.
-- Automatic updates no longer install a Codex plugin again when it already has the right version: open Codex conversations could lose
-  its hooks. After a real update, the maintenance result says that they need reopening.
+- Automatic updates no longer install a Codex plugin again when it already has the right version and its files can be read: open
+  Codex conversations could lose its hooks.
 
 ## [app 1.0.42.0] - 2026-12-28
 
