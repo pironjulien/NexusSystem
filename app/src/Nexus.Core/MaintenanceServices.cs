@@ -283,7 +283,8 @@ public partial class MaintenanceServices(UserFolders folders)
     }
 
     /// <summary>Starts the durable engine for this cycle once the lock is released, and waits for its verdict.</summary>
-    public virtual Task<int> RunEngineAsync(string engine, CancellationToken cancel) => Task.Run(() => Run(engine, ["--current"], timeout: HandOverTimeout).Code, cancel);
+    public virtual Task<int> RunEngineAsync(string engine, IReadOnlyList<string> arguments, CancellationToken cancel) =>
+        Task.Run(() => Run(engine, arguments, timeout: HandOverTimeout).Code, cancel);
 
     /// <summary>Exactly the parameters an update needs, read from the downloaded installer itself, never from its version.</summary>
     public virtual void CheckInstallerContract(string file, IReadOnlyList<string> parameters)

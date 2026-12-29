@@ -3,7 +3,7 @@ using Nexus.Core;
 // NexusMaintenance.exe [--current] [--force] [--test-catalog <folder> --test-engines <folder>]
 //   (no option)  the hourly cycle: replace this engine with the published one when it differs, then maintain products
 //   --current    qualify this very engine: no self-replacement (a development build, or the engine just installed)
-//   --force      run now even when the last check is less than an hour old
+//   --force      run now even when the last check is less than an hour old, and add the Codex plugins again
 //   --test-catalog, --test-engines  tests only, always together (--install --maintenance-from registers them in the
 //                task): the local catalogue of a commit whose release does not exist yet, and the folder holding its
 //                engines and SHA256SUMS.txt. This engine must be the one listed there (SHA-256) and of the catalogue's

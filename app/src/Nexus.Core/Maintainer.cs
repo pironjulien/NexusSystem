@@ -252,7 +252,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             catch (IOException) { /* the next run reads a name it then dates against the receipt */ }
             await gate.DisposeAsync().ConfigureAwait(false);
         }
-        if (bootstrap is not null) return await HandOverAsync(bootstrap, successor!, own, mode, lockPath, cancel).ConfigureAwait(false);
+        if (bootstrap is not null) return await HandOverAsync(bootstrap, successor!, own, mode, force, lockPath, cancel).ConfigureAwait(false);
         if (statusError is not null) return 1;
         return result ?? state.State switch { "failed" => 1, "pending" => 2, _ => 0 };
     }
@@ -285,12 +285,12 @@ public sealed partial class Maintainer(MaintenanceServices services)
     /// NexusRelay 1.18.1 on 2026-11-30) or that ends without one of the engine's exit codes (a crash) is replaced by
     /// this one again: otherwise the task would keep starting a dead file, and no later release could repair it.
     /// </summary>
-    async Task<int> HandOverAsync(string engine, PublishedFile successor, string own, string mode, string lockPath, CancellationToken cancel)
+    async Task<int> HandOverAsync(string engine, PublishedFile successor, string own, string mode, bool force, string lockPath, CancellationToken cancel)
     {
         string reason;
         try
         {
-            var code = await services.RunEngineAsync(engine, cancel).ConfigureAwait(false);
+            var code = await services.RunEngineAsync(engine, force ? ["--current", "--force"] : ["--current"], cancel).ConfigureAwait(false);
             // Its own verdicts, or ended by Windows or the user (sign-out, shutdown, Ctrl+C): not a crash.
             if (code is 0 or 1 or 2 or 0x40010004 or unchecked((int)0xC000013A)) return code;
             reason = $"it ended with exit code {code} (0x{code:X8})";
@@ -463,16 +463,14 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     if (!ReleaseRules.StableTag().IsMatch(tag)) throw new InvalidDataException("Invalid published version.");
                     var published = ReleaseRules.TagVersion(tag);
                     simple.PublishedVersion = published;
-                    var newer = ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly);
-                    var configured = every.Where(r => r.State is not ("missing" or "disabled")).Select(r => r.Key).ToList();
-                    if (!newer) configured = [.. configured.Where(ai => ai == "antigravity" && published == installedOnly && RelayBridgeLost(product))];
-                    if (newer || configured.Count > 0)
+                    if (ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly))
                     {
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
                         // Its own AI apps only, none included: without a list, the installer configures every one it finds.
-                        // One that cannot be read is not in it and is said below: the engine is updated all the same. It starts that
-                        // engine by a stable path or address, and gets its own files with the next version.
+                        // One that cannot be read is not in it and is said below: the engine is updated all the same, and that
+                        // app gets its own files with the next version.
+                        var configured = every.Where(r => r.State is not ("missing" or "disabled")).Select(r => r.Key);
                         installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, string.Join(',', configured), cancel).ConfigureAwait(false);
                         var (after, unreadAfter) = ReadProfiles(product, found, skip);  // as the installer left them
                         every.Clear();
@@ -484,10 +482,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     if (product.Key == "keypad") CheckKeypadLoad(simple, installedOnly);
                     else services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
                     // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
-                    // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
+                    // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match,
+                    // except in a forced run.
                     var routes = every.Where(r => r.Route == "catalogue").ToList();
                     var before = Before(product.Key);
-                    if (routes.Count == 0 || services.PluginsCurrent(product, routes, published)) { /* nothing late */ }
+                    if (routes.Count == 0 || (!force && services.PluginsCurrent(product, routes, published))) { /* nothing late */ }
                     else if (CatalogueAlreadyRead(state, before, stamp) && before?.Text("state") != "failed")
                     {
                         // This very catalogue already left the plugin late (not pinned yet, or the user's own): the AI apps'
@@ -847,13 +846,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
         }
         return (read, unreadable);
     }
-
-    /// <summary>
-    /// Antigravity starts NexusRelay's bridge (its message delivery) from a versioned engine folder, the only declaration that
-    /// names one. An update made while Antigravity could not be read may have removed that folder: the installer writes it again.
-    /// </summary>
-    bool RelayBridgeLost(MaintenanceProduct product) => product.Key == "relay" &&
-        JsonFiles.Read(Path.Combine(Folders.AntigravityPlugins, "nexus-relay", "sidecars", "relay", "sidecar.json"))?.Text("command") is { } engine && !File.Exists(engine);
 
     /// <summary>An AI app that cannot be read fails the row, whatever was updated without it.</summary>
     static void SayUnread(MaintenanceRow row, Dictionary<string, string> unreadable)

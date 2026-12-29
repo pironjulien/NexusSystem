@@ -27,6 +27,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public List<string> Downloads = [];
     public List<string?> RunInstallerTargets = [];
     public string? InstalledEngine;
+    public IReadOnlyList<string> EngineArguments = [];
     public Action<string>? OnHistory;
     public override void AppendHistory(string line)
     {
@@ -97,11 +98,12 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         return Task.FromResult(InstalledEngine);
     }
 
-    public override Task<int> RunEngineAsync(string engine, CancellationToken cancel)
+    public override Task<int> RunEngineAsync(string engine, IReadOnlyList<string> arguments, CancellationToken cancel)
     {
         EngineRuns++;
+        EngineArguments = arguments;
         OnEngineRun?.Invoke();
-        if (RealSuccessor is not null) return base.RunEngineAsync(engine, cancel);
+        if (RealSuccessor is not null) return base.RunEngineAsync(engine, arguments, cancel);
         return EngineFailure is null ? Task.FromResult(EngineCode) : throw EngineFailure;
     }
 
@@ -1089,50 +1091,31 @@ public class MaintainerTests
         Task<int> Run() => new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken);
     }
 
-    // Antigravity starts NexusRelay's bridge from a versioned folder, which an update made without Antigravity may remove. Read
-    // from the disk at each run: nothing to remember, so nothing lost by a stopped run, an app skipped for a while or an older release.
-    [Fact]
-    public async Task RelaysBridgeInAntigravityIsRepairedOnceItsEngineIsGone()
+    [Theory]
+    [InlineData("windows", false, 1)]
+    [InlineData("windows", true, 1)]
+    [InlineData("relay", false, 0)]  // current on disk: nothing runs
+    [InlineData("relay", true, 1)]
+    public async Task OnlyAForcedRunAddsCurrentPluginsAgain(string product, bool force, int refreshes)
     {
-        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
-        profile.Write(@".gemini\config\plugins\nexus-relay\plugin.json", "{}");
-        var config = profile.Write(@".gemini\config\plugins\nexus-relay\mcp_config.json", "{ not json");
-        var engine = profile.Write(@"AppData\Local\NexusRelay\versions\old\NexusRelay.exe", "engine");
-        profile.Write(@".gemini\config\plugins\nexus-relay\sidecars\relay\sidecar.json", JsonSerializer.Serialize(new { command = engine }));
-        var services = new FakeServices(profile.Folders) { Found = ["codex", "antigravity"] };
+        using var profile = CodexProfile($"[plugins.\"nexus-{product}@nexus-plugins\"]\nenabled=true");
+        var services = new FakeServices(profile.Folders) { Found = ["codex"], NothingRuns = true };
         services.Installed.Clear();
-        services.Installed["relay"] = "1.21.1";
-        services.Tags["NexusRelay"] = "v1.21.1";
-        async Task Runs(int code, params string[] targets)
-        {
-            services.RunInstallerTargets.Clear();
-            Assert.Equal(code, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
-            Assert.Equal(targets, services.RunInstallerTargets);
-        }
-        File.Delete(engine);
-        await Runs(1);  // still unreadable: named, nothing run
-        File.WriteAllText(config, "{}");
-        var choices = profile.Write(@".nexus\nexussystem.json", """{"skip":["antigravity"]}""");
-        await Runs(0);
-        File.Delete(choices);
-        services.Tags["NexusRelay"] = "v1.21.0";
-        await Runs(0);  // a withdrawn release: never an older engine
-        services.Tags["NexusRelay"] = "v1.21.1";
-        await Runs(0, "antigravity");
-        File.WriteAllText(engine, "engine");
-        await Runs(0);
+        services.Installed[product] = "3.9.5";
+        services.Tags["NexusRelay"] = "v3.9.5";
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, force, TestContext.Current.CancellationToken));
+        Assert.Equal(Enumerable.Repeat(force ? null : "3.9.5", refreshes), services.PluginsAt);
     }
 
     [Theory]
-    [InlineData(false, "3.9.5")]
-    [InlineData(true, null)]
-    public async Task OnlyAForcedRunAddsCurrentPluginsAgain(bool force, string? published)
+    [InlineData(false, "--current")]
+    [InlineData(true, "--current", "--force")]
+    public async Task AForcedRunStaysForcedInTheEngineThatTakesOver(bool force, params string[] arguments)
     {
-        using var profile = CodexProfile("[plugins.\"nexus-windows@nexus-plugins\"]\nenabled=true");
-        var services = new FakeServices(profile.Folders) { Found = ["codex"], NothingRuns = true };
-        services.Installed["windows"] = "3.9.5";
-        Assert.Equal(0, await new Maintainer(services).RunAsync(true, force, TestContext.Current.CancellationToken));
-        Assert.Equal([published], services.PluginsAt);
+        using var profile = CodexProfile("");
+        var services = new FakeServices(profile.Folders) { Version = "1.6.36", EngineTag = "v1.6.37", EngineSha = new string('c', 64) };
+        Assert.Equal(2, await new Maintainer(services).RunAsync(false, force, TestContext.Current.CancellationToken));
+        Assert.Equal(arguments, services.EngineArguments);
     }
 
     // The plugin of the AI apps that can be read stayed late as long as another one could not be, whatever the engine's version.
