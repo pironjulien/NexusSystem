@@ -97,7 +97,7 @@ public static class Products
     // The full plugin for Logi Options+, installed by the pack when Logi Options+ is there: one way per product, and the
     // Logitech Marketplace editions are trimmed to its rules.
     public static readonly Product Keypad = new("keypad", "NexusKeypad", "#f78fb3", Availability.Ready,
-        "https://julienpiron.fr/nexuskeypad/", [], JournalFolder: "keypad", Device: "Logi Options+");
+        "https://julienpiron.fr/nexuskeypad/", [], ClaudePlugin: "nexus-keypad", JournalFolder: "keypad", Device: "Logi Options+");
 
     // Two AI apps talking: one host opens the exchanges (NexusRelay 1.4.0: the first of Claude Code, Codex, Antigravity
     // here), the others answer. Claude Desktop's chat is not a relay client.

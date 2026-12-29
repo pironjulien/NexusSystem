@@ -6,6 +6,11 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.44.0] - 2026-12-29
+
+### Corrigé
+- Installe le moteur de maintenance NexusSystem 1.12.34 : le module NexusKeypad de Claude Code et de Codex se met à jour avec le pavé.
+
 ## [app 1.0.43.0] - 2026-12-29
 
 ### Corrigé

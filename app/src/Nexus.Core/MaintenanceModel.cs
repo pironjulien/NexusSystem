@@ -13,6 +13,10 @@ public sealed record MaintenanceProduct(Product Product, string Repository, IRea
     /// <summary>Products whose installer runs alone when a newer release exists (their engine and own connections).</summary>
     public bool InstallerOnly => Product.Device is not null || Key is "android" or "relay" or "free";
 
+    /// <summary>The AI apps whose plugin of this product is kept current. NexusKeypad serves none, but its plugin (hooks,
+    /// no server) feeds the keypad from Claude Code and Codex; its installer brings Antigravity's along.</summary>
+    public IReadOnlyList<string> Followed => Product.Device is null ? Targets : ["claude-code", "codex"];
+
     /// <summary>The maintained products, in get-nexus.ps1's order.</summary>
     public static readonly IReadOnlyList<MaintenanceProduct> All =
         new[] { "windows", "android", "browser", "relay", "keypad", "free" }.Select(key =>

@@ -478,7 +478,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         foreach (var (ai, why) in unreadAfter) unread.TryAdd(ai, why);
                     }
                     simple.State = "success";
-                    simple.Message = "Published version installed.";
+                    simple.Message = Installed;
                     if (product.Key == "keypad") CheckKeypadLoad(simple, installedOnly);
                     else services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
                     // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
@@ -492,8 +492,9 @@ public sealed partial class Maintainer(MaintenanceServices services)
                         // This very catalogue already left the plugin late (not pinned yet, or the user's own): the AI apps'
                         // command lines would bring nothing more, and Codex downloads its whole remote catalogue for them.
                         (simple.PluginsRefreshedAt, simple.PluginsCatalogue) = (When(before!.Value.Text("pluginsRefreshedAt")), stamp);
-                        if (before.Value.Text("state") == "pending")
-                            (simple.State, simple.ActivationPending, simple.Message) = ("pending", true, before.Value.Text("message") ?? simple.Message);
+                        // Only what was said of the plugin: whether Logi Options+ loaded NexusKeypad was just read again.
+                        if (before.Value.Text("state") == "pending" && before.Value.Text("message") is { } said && said.IndexOf(LatePlugin, StringComparison.Ordinal) is >= 0 and var at)
+                            SayLate(simple, said[at..]);
                     }
                     else
                     {
@@ -502,9 +503,8 @@ public sealed partial class Maintainer(MaintenanceServices services)
                             (!Version.TryParse(r.PluginVersion, out var plugin) || plugin < ReleaseRules.Number(published))).ToList();
                         if (late.Count > 0)
                         {
-                            (simple.State, simple.ActivationPending) = ("pending", true);
-                            simple.Message = $"Published version installed; {string.Join(", ", late.Select(r => $"{r.Key} still has plugin {r.PluginVersion ?? "none"}"))}: " +
-                                "the published catalogue has not supplied this product version yet; retried as soon as it changes.";
+                            SayLate(simple, $"{LatePlugin}{string.Join(", ", late.Select(r => $"{r.Key} still has plugin {r.PluginVersion ?? "none"}"))}: " +
+                                "the published catalogue has not supplied this product version yet; retried as soon as it changes.");
                         }
                         // Kept only while something stays late: files that disappear later are refreshed at once.
                         if (late.Count > 0 || routes.Any(r => r.State == "kept"))
@@ -513,8 +513,9 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
+                    // The approval NexusKeypad waits for stays said: a plugin that failed does not replace it.
+                    simple.Message = simple is { State: "pending", ActivationPending: true } ? $"{simple.Message} {MaintenanceServices.Describe(error)}" : MaintenanceServices.Describe(error);
                     simple.State = "failed";
-                    simple.Message = MaintenanceServices.Describe(error);
                 }
                 SayUnread(simple, unread);
                 state.Products.Add(simple);
@@ -839,13 +840,20 @@ public sealed partial class Maintainer(MaintenanceServices services)
     (List<MaintenanceRoute> Read, Dictionary<string, string> Unreadable) ReadProfiles(MaintenanceProduct product, IReadOnlyList<string> found, IReadOnlyList<string> skip)
     {
         var (read, unreadable) = (new List<MaintenanceRoute>(), new Dictionary<string, string>());
-        foreach (var ai in found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai)))
+        foreach (var ai in found.Where(ai => product.Followed.Contains(ai) && !skip.Contains(ai)))
         {
             try { read.Add(ReadProfile(product, ai)); }
             catch (InvalidOperationException error) { unreadable[ai] = error.Message; }
         }
         return (read, unreadable);
     }
+
+    const string Installed = "Published version installed.";
+    const string LatePlugin = "Published version installed; ";
+
+    /// <summary>A plugin still late, after what the row already waits for (NexusKeypad's approval).</summary>
+    static void SayLate(MaintenanceRow row, string late) =>
+        (row.State, row.ActivationPending, row.Message) = ("pending", true, row.Message == Installed ? late : $"{row.Message} {late}");
 
     /// <summary>An AI app that cannot be read fails the row, whatever was updated without it.</summary>
     static void SayUnread(MaintenanceRow row, Dictionary<string, string> unreadable)
@@ -866,6 +874,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
     /// <summary>One AI app's route to a product: its declaration state, then whether the route is ours to maintain.</summary>
     public MaintenanceRoute Profile(MaintenanceProduct product, string ai)
     {
+        if (product.Product.Server is null) return PluginOnly(product, ai);
         var declared = Declarations.Check(product.Product, ai, Folders);
         if (declared != DeclarationState.Declared)
         {
@@ -942,6 +951,35 @@ public sealed partial class Maintainer(MaintenanceServices services)
             Observed = true,
             Reason = custom ? "Custom declaration is preserved." : "Guide loading in an existing conversation is unknown; runtime activation is checked separately.",
         };
+    }
+
+    /// <summary>
+    /// A product without a server (NexusKeypad): its route is this catalogue's plugin, or nothing of ours. Until
+    /// 2026-12-29 its row had no route: "success" while Claude kept the 1.12.8 plugin beside the 1.12.9 keypad.
+    /// </summary>
+    MaintenanceRoute PluginOnly(MaintenanceProduct product, string ai)
+    {
+        var name = Declarations.PluginName(product.Product);
+        var plugin = name + "@" + Declarations.Marketplace;
+        string state;
+        string? version = null;
+        if (ai == "codex")
+        {
+            state = File.Exists(Folders.CodexConfig) ? CodexToml.PluginState(File.ReadAllText(Folders.CodexConfig), name, Declarations.Marketplace) : "missing";
+        }
+        else
+        {
+            state = JsonFiles.Read(Folders.ClaudeSettings)?.Item("enabledPlugins")?.Item(plugin)?.ValueKind switch
+            {
+                JsonValueKind.True => "enabled",
+                null => "missing",
+                _ => "disabled",
+            };
+            version = ClaudePluginEntry(Folders, plugin)?.Text("version");
+        }
+        return state == "enabled"
+            ? new MaintenanceRoute { Key = ai, State = "unknown", Route = "catalogue", PluginVersion = version, Observed = true, Reason = "A conversation already open keeps the hooks it started with." }
+            : new MaintenanceRoute { Key = ai, State = state == "unknown" ? "invalid" : state, Reason = "Existing user selection is preserved." };
     }
 
     /// <summary>The user-scope entry of a Claude Code plugin in installed_plugins.json, or null.</summary>

@@ -8,6 +8,17 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.44.0] - 2026-12-29
+
+### Fixed
+- Installs the NexusSystem 1.12.34 maintenance engine: NexusKeypad's plugin in Claude Code and Codex is updated with the keypad.
+
+## [1.12.34] - 2026-12-29
+
+### Fixed
+- Automatic updates bring NexusKeypad's plugin along in Claude Code and Codex. NexusKeypad was reported up to date while Claude could
+  keep the plugin of the previous version until one of its next starts. A plugin you turned off or removed stays as it is.
+
 ## [app 1.0.43.0] - 2026-12-29
 
 ### Fixed
@@ -2049,8 +2060,10 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.33...HEAD
-[app 1.0.43.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.34...HEAD
+[app 1.0.44.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[1.12.34]: https://github.com/pironjulien/NexusSystem/compare/v1.12.33...v1.12.34
+[app 1.0.43.0]: https://github.com/pironjulien/NexusSystem/commit/ec0ac3b798b0854a1ac74319fb91ed8451064316
 [1.12.33]: https://github.com/pironjulien/NexusSystem/compare/v1.12.32...v1.12.33
 [app 1.0.42.0]: https://github.com/pironjulien/NexusSystem/commit/73c6216db613391d20c725c9a0675d267f9350a0
 [app 1.0.41.0]: https://github.com/pironjulien/NexusSystem/commit/cd08d94f47cb67ccbd947e9519bc67e827ce7331

@@ -34,7 +34,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         base.AppendHistory(line);
         OnHistory?.Invoke(line);
     }
-    public string? KeptCatalogue;
+    public string? KeptCatalogue, PluginFailure;
 
     public bool StatusFailure;
     public override void WriteStatus(MaintenanceReceipt state)
@@ -187,6 +187,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public override Task MaintainPluginsAsync(MaintenanceProduct product, IReadOnlyList<MaintenanceRoute> routes, string? published, CancellationToken cancel)
     {
         PluginRefresh++;
+        if (PluginFailure is not null) throw new InvalidOperationException(PluginFailure);
         PluginsAt.Add(published);
         var route = Assert.Single(routes);
         Assert.Equal("codex", route.Key);
@@ -1221,6 +1222,86 @@ public class MaintainerTests
         Assert.Equal("failed", Row(profile).GetProperty("state").GetString());
     }
 
+    // 2026-12-29: the keypad ran 1.12.9 and its row said "success" while Claude kept the 1.12.8 plugin: no route was read.
+    [Fact]
+    public async Task KeypadsPluginIsFollowedInTheAiAppsThatHaveIt()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-keypad@nexus-plugins\"]\nenabled=true");
+        var now = DateTimeOffset.UtcNow;
+        var services = new FakeServices(profile.Folders)
+        {
+            Found = ["codex", "antigravity"], Installed = new() { ["keypad"] = "1.12.9" }, PluginsOnDisk = false, PluginVersion = "1.12.8", Stamp = "catalogue 1",
+        };
+        services.Tags["NexusKeypad"] = "v1.12.9";
+        KeypadLogged(profile, false, "1.12.9", now.AddMinutes(-5));
+        async Task<(string? State, string Message)> Run()
+        {
+            if (File.Exists(MaintenanceUpdates.StatusPath(profile.Folders))) EditStatus(profile, s => s["nextCheckAt"] = DateTimeOffset.UtcNow.ToString("O"));
+            await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken);
+            var row = Row(profile);
+            var route = Assert.Single(row.GetProperty("profiles").EnumerateArray());
+            Assert.Equal(("codex", "catalogue"), (route.GetProperty("key").GetString(), route.GetProperty("route").GetString()));
+            return (row.GetProperty("state").GetString(), row.GetProperty("message").GetString()!);
+        }
+        // Neither approved nor pinned: both are said.
+        var (state, message) = await Run();
+        Assert.Equal(("pending", 1), (state, services.PluginRefresh));
+        Assert.Contains("Approuver et charger", message);
+        Assert.Contains("codex still has plugin 1.12.8", message);
+        // A plugin command that fails does not hide the approval.
+        services.PluginFailure = "fixture: no signed CLI";
+        services.Stamp = "catalogue 1b";
+        (state, message) = await Run();
+        Assert.Equal("failed", state);
+        Assert.Contains("Approuver et charger", message);
+        Assert.Contains("no signed CLI", message);
+        (services.PluginFailure, services.PluginRefresh) = (null, 0);
+        Assert.Equal("pending", (await Run()).State);
+        // Approved while the catalogue has not moved: the plugin alone is still waited for, and no command line runs.
+        KeypadLogged(profile, true, "1.12.9", now);
+        (state, message) = await Run();
+        Assert.Equal(("pending", 1), (state, services.PluginRefresh));
+        Assert.StartsWith("Published version installed; codex still has plugin 1.12.8", message);
+        // Pinned: the plugin follows.
+        (services.Stamp, services.PluginVersion) = ("catalogue 2", "1.12.9");
+        Assert.Equal(("success", "Published version installed."), await Run());
+        Assert.Equal((2, 0), (services.PluginRefresh, services.Installs));
+    }
+
+    [Theory]
+    [InlineData("true", "unknown", "catalogue")]
+    [InlineData("false", "disabled", null)]
+    [InlineData(null, "missing", null)]
+    public void KeypadsPluginTurnedOffOrAbsentIsLeftAlone(string? enabled, string state, string? route)
+    {
+        using var profile = CodexProfile(enabled is null ? "" : $"[plugins.\"nexus-keypad@nexus-plugins\"]\nenabled={enabled}");
+        if (enabled is not null) profile.Write(@".claude\settings.json", $$$"""{"enabledPlugins":{"nexus-keypad@nexus-plugins":{{{enabled}}}}}""");
+        profile.Write(@".claude\plugins\installed_plugins.json", """{"plugins":{"nexus-keypad@nexus-plugins":[{"scope":"user","version":"1.12.8"}]}}""");
+        var keypad = MaintenanceProduct.All.Single(p => p.Key == "keypad");
+        var maintainer = new Maintainer(new FakeServices(profile.Folders));
+        foreach (var ai in keypad.Followed) Assert.Equal((state, route), (maintainer.Profile(keypad, ai).State, maintainer.Profile(keypad, ai).Route));
+        if (route is not null) Assert.Equal("1.12.8", maintainer.Profile(keypad, "claude-code").PluginVersion);
+    }
+
+    // The plugin's real manifest declares no server: Codex's files are current with their guide and hooks alone.
+    [Fact]
+    public void KeypadsCodexPluginIsCurrentWithoutAServer()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-keypad@nexus-plugins\"]\nenabled=true");
+        const string root = @".codex\plugins\cache\nexus-plugins\nexus-keypad\1.12.9\";
+        profile.Write(root + @".codex-plugin\plugin.json", """{"name":"nexus-keypad","version":"1.12.9","skills":"./skills/","hooks":{"hooks":{}}}""");
+        var guide = profile.Write(root + @"skills\nexus-keypad\SKILL.md", "guide");
+        var keypad = MaintenanceProduct.All.Single(p => p.Key == "keypad");
+        List<MaintenanceRoute> routes = [new Maintainer(new FakeServices(profile.Folders)).Profile(keypad, "codex")];
+        Assert.False(PluginMaintenance.Current(keypad, routes, "1.12.10", profile.Folders));
+        Assert.True(PluginMaintenance.Current(keypad, routes, "1.12.9", profile.Folders));
+        // NexusKeypad turns its own former connector off when it adopts the catalogue's: not this plugin's state.
+        profile.Write(@".codex\config.toml", "[plugins.\"nexus-keypad@nexus-plugins\"]\nenabled=true\n[plugins.\"nexus-keypad@personal\"]\nenabled=false");
+        Assert.True(PluginMaintenance.Current(keypad, routes, "1.12.9", profile.Folders));
+        File.Delete(guide);
+        Assert.False(PluginMaintenance.Current(keypad, routes, "1.12.9", profile.Folders));
+    }
+
     // Equal versions, nothing recorded: a running Logi Options+ should have loaded it; a closed or absent one is no fault.
     [Theory]
     [InlineData(true, true, 2, "pending", "is running and has not loaded it")]
@@ -1958,7 +2039,9 @@ public class MaintainerTests
         // Nothing is inferred from it: NexusWindows' installer did not run. NexusBrowser, not installed, is not mentioned.
         Assert.DoesNotContain("NexusWindows", services.Downloads);
         Assert.False(rows.ContainsKey("browser"));
-        Assert.Equal(("success", "1.12.1"), (rows["keypad"].GetProperty("state").GetString(), rows["keypad"].GetProperty("installedVersion").GetString()));
+        // NexusKeypad itself is updated all the same; its plugin in Codex is not known to have followed (2026-12-29), so it is said.
+        Assert.Equal(("failed", "1.12.1"), (rows["keypad"].GetProperty("state").GetString(), rows["keypad"].GetProperty("installedVersion").GetString()));
+        Assert.Contains("codex: its configuration could not be read", rows["keypad"].GetProperty("message").GetString());
     }
 
     // A program that ends but leaves one of its own running (a service it started) shares its output with it: the end of

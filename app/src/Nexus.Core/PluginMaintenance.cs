@@ -234,6 +234,9 @@ public static partial class PluginMaintenance
         return Directory.Exists(cache) && Directory.EnumerateDirectories(cache).Any(version => CodexPluginInstalled(name, version, folders));
     }
 
+    /// <summary>NexusKeypad's plugin carries hooks and a guide, no server.</summary>
+    static bool HasServer(string plugin) => !Products.All.Any(p => p.ClaudePlugin == plugin && p.Server is null);
+
     /// <summary>
     /// That very version of the plugin is in Codex's cache and enabled: its manifest says so, not only its folder's name, and the
     /// guide, server and hooks file it declares can be read. Anything else is for `codex plugin add` to repair.
@@ -246,7 +249,7 @@ public static partial class PluginMaintenance
             if (!CodexPluginInstalled(name, path, folders) || JsonFiles.Read(Path.Combine(path, ".codex-plugin", "plugin.json")) is not { } manifest) return false;
             string Declared(string key) => Path.Combine(path, manifest.Text(key)!);
             return manifest.Text("version") == version && File.ReadAllText(Path.Combine(Declared("skills"), name, "SKILL.md")).Length > 0 &&
-                JsonFiles.Read(Declared("mcpServers"))?.Item("mcpServers")?.Item(name) is { ValueKind: JsonValueKind.Object } &&
+                (!HasServer(name) || JsonFiles.Read(Declared("mcpServers"))?.Item("mcpServers")?.Item(name) is { ValueKind: JsonValueKind.Object }) &&
                 (manifest.Text("hooks") is null || JsonFiles.Read(Declared("hooks")) is not null);
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException) { return false; }
@@ -261,18 +264,20 @@ public static partial class PluginMaintenance
     {
         var config = folders.CodexConfig;
         if (!File.Exists(config)) return $"{config} does not exist";
-        if (CodexToml.PluginState(File.ReadAllText(config), name) is var state and not "enabled") return $"{config} has the plugin {state}, not enabled";
+        // This catalogue's plugin alone: NexusKeypad turns its own former connector off beside it.
+        if (CodexToml.PluginState(File.ReadAllText(config), name, Declarations.Marketplace) is var state and not "enabled") return $"{config} has the plugin {state}, not enabled";
         var cache = Path.Combine(Path.GetDirectoryName(config)!, "plugins", "cache", Declarations.Marketplace, name);
         if (!Directory.Exists(installedPath)) return $"its folder {installedPath} does not exist";
         if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(installedPath).TrimEnd('\\')), Path.GetFullPath(cache), StringComparison.OrdinalIgnoreCase))
             return $"its folder {installedPath} is not in {cache}";
         var manifest = JsonFiles.Read(Path.Combine(installedPath, ".codex-plugin", "plugin.json"));
-        if (manifest?.Text("name") != name || manifest.Value.Text("skills") is not { } skills || manifest.Value.Text("mcpServers") is not { } servers ||
-            !skills.StartsWith("./", StringComparison.Ordinal) || !servers.StartsWith("./", StringComparison.Ordinal))
+        if (manifest?.Text("name") != name || manifest.Value.Text("skills") is not { } skills || !skills.StartsWith("./", StringComparison.Ordinal) ||
+            manifest.Value.Text("mcpServers") is var servers && HasServer(name) && servers?.StartsWith("./", StringComparison.Ordinal) != true)
             return $"{Path.Combine(installedPath, ".codex-plugin", "plugin.json")} does not name this plugin's guide and server";
         var guide = Path.GetFullPath(Path.Combine(installedPath, skills[2..], name, "SKILL.md"));
         if (!File.Exists(guide)) return $"its guide {guide} is missing";
-        var server = Path.GetFullPath(Path.Combine(installedPath, servers[2..]));
+        if (!HasServer(name)) return null;
+        var server = Path.GetFullPath(Path.Combine(installedPath, servers![2..]));
         return File.Exists(server) ? null : $"its server declaration {server} is missing";
     }
 
