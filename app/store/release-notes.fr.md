@@ -6,6 +6,23 @@ section anglaise. `tools/release-notes.ps1` (appelé par `tools/package.ps1 -Sto
 `release-notes.fr.txt` et refuse le paquet si la section de la version manque, n'a pas autant d'entrées que l'anglais
 ou dépasse 1 500 caractères.
 
+## [app 1.0.43.0] - 2026-12-29
+
+### Corrigé
+- « Rechercher des mises à jour » vérifie vraiment, pour tous les produits, et ne dit « Tout est à jour » qu'ensuite. Un produit en
+  retard est nommé, sans promettre une mise à jour qui vous revient.
+- L'extension NexusBrowser pour Claude Desktop se télécharge à nouveau, et un PC ARM64 reçoit la version ARM64. Une extension n'est
+  enregistrée qu'une fois son empreinte et sa provenance vérifiées.
+- La fenêtre s'ouvre à la bonne taille sur un écran réglé à 125 %, 150 % ou plus.
+- Un lien cliqué dans la présentation d'un produit s'ouvre dans le navigateur, et la présentation reste.
+- NexusBrowser n'affiche plus de panne quand Chrome est simplement fermé, et NexusKeypad retiré de Logi Options+ est dit non installé.
+- Claude Code utilisé dans l'appli Claude (onglet Code) est reconnu.
+- Quitter la page pendant une mise à jour du Microsoft Store ne la propose plus une seconde fois.
+- L'activité d'un produit se lit correctement avec une seule action ou un seul échec, et au-delà de 200 actions par jour.
+- L'appli ne relit plus tout le moteur NexusWindows toutes les quelques secondes.
+- Installe le moteur de maintenance NexusSystem 1.12.33 : les mises à jour de chaque produit vont à ses propres applis IA, et une IA
+  mal configurée n'arrête plus les autres.
+
 ## [app 1.0.42.0] - 2026-12-28
 
 ### Corrigé

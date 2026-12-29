@@ -8,37 +8,39 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [app 1.0.43.0] - 2026-12-29
+
 ### Fixed
-- "Check for updates" really checks: less than an hour after the last hourly check, the maintenance it started did nothing.
-- "Check for updates" says "Everything is up to date" when nothing is late. For a late product, it names it and says that the
-  maintenance is running, without promising an update that the maintenance may leave to you.
+- "Check for updates" really checks, for every product, and says "Everything is up to date" only then. For a late product, it names it
+  and says that the maintenance is running, without promising an update that is left to you.
+- The Claude Desktop extension of NexusBrowser downloads again, and an ARM64 PC gets the ARM64 one. An extension is saved only once its
+  checksum and its build provenance are checked.
+- The window opens at the right size on a screen set to 125 %, 150 % or more.
+- A link clicked in a product's presentation opens in the browser and the presentation stays.
+- NexusBrowser no longer shows a fault when Chrome is simply closed, and NexusKeypad removed in Logi Options+ is shown as not installed.
+- Claude Code used in the Claude app (Code tab) is recognised.
+- Leaving the page during a Microsoft Store update no longer offers that update again while it is being installed.
+- A product's activity reads right: more than 200 actions in a day are counted, and a single action or failure is written as one.
+- The app no longer reads the whole NexusWindows engine again every few seconds while it is open.
+- Installs the NexusSystem 1.12.33 maintenance engine: each product's updates reach its own AI apps, and one AI app whose configuration
+  cannot be read no longer stops the others.
+
+## [1.12.33] - 2026-12-29
+
+### Fixed
 - An AI app whose configuration cannot be read no longer keeps the products old in the others: engines and plugins are updated
   there, and the unreadable app is named until it can be read.
-- Leaving the page during a Microsoft Store update no longer offers that update again while it is still being installed.
-- The Claude Desktop extension of NexusBrowser downloads again: its file had changed name. On an ARM64 PC, every product now gives
-  its ARM64 extension.
-- A Claude Desktop extension is saved only once its checksum and its build provenance are checked. When they could not be read, it
-  was saved unchecked.
-- NexusKeypad removed in Logi Options+ is shown as not installed, with its install button.
-- The number of actions in the last 24 hours is right on a busy day: it stopped at 200.
-- A Codex server whose address or command is followed by a comment is no longer shown as invalid.
-- Replacing an old direct Codex server by its plugin keeps your comments between it and the next section.
-- "Check for updates" also starts the updates of NexusAndroid, NexusRelay and NexusFree when only they are late.
 - Automatic updates of NexusAndroid and NexusRelay reach the AI apps where each one is installed, and only those. They followed the AI
   apps of NexusWindows or NexusBrowser, so a plugin could stay old, or be added where you had removed it.
-- NexusWindows added to Claude Code without its plugin gets its automatic updates.
-- Automatic updates go on after the PC's clock was wrong for a while, and when NexusKeypad is being replaced at the same moment.
-- The app's window opens at the right size on a screen set to 125 %, 150 % or more. It was too small to show a product's page.
-- `"skip": "browser"` in `nexussystem.json`, a single name without brackets, is respected by the app and the maintenance too.
-- A link clicked in a product's presentation opens in the browser and the presentation stays. A network error took its place.
-- NexusBrowser no longer shows a fault, with the advice to restart Windows, when Chrome is simply closed after a restart of the PC.
-- Claude Code used in the Claude app (Code tab) is recognised: NexusWindows says when it is in use there and when to restart it.
-- A PATH folder that your account may not list no longer stops the install or the updates of the Codex plugins.
-- The app no longer reads the whole NexusWindows engine again every few seconds while it is open, only when it changed.
-- A product's activity reads right when there is a single action or a single failure.
 - Automatic updates no longer install a Codex plugin again when it already has the right version and its files can be read: open
   Codex conversations could lose its hooks. A forced maintenance run (`--force`) still installs it again, for every product, even
   when that run starts by replacing the maintenance engine.
+- NexusWindows added to Claude Code without its plugin gets its automatic updates.
+- Automatic updates go on after the PC's clock was wrong for a while, and when NexusKeypad is being replaced at the same moment.
+- `"skip": "browser"` in `nexussystem.json`, a single name without brackets, is respected by the app and the maintenance too.
+- A PATH folder that your account may not list no longer stops the install or the updates of the Codex plugins.
+- A Codex server whose address or command is followed by a comment is no longer read as invalid, and replacing an old direct
+  server by its plugin keeps your comments between it and the next section.
 
 ## [app 1.0.42.0] - 2026-12-28
 
@@ -2047,8 +2049,10 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.32...HEAD
-[app 1.0.42.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.33...HEAD
+[app 1.0.43.0]: https://github.com/pironjulien/NexusSystem/tree/main
+[1.12.33]: https://github.com/pironjulien/NexusSystem/compare/v1.12.32...v1.12.33
+[app 1.0.42.0]: https://github.com/pironjulien/NexusSystem/commit/73c6216db613391d20c725c9a0675d267f9350a0
 [app 1.0.41.0]: https://github.com/pironjulien/NexusSystem/commit/cd08d94f47cb67ccbd947e9519bc67e827ce7331
 [1.12.32]: https://github.com/pironjulien/NexusSystem/compare/v1.12.31...v1.12.32
 [app 1.0.40.0]: https://github.com/pironjulien/NexusSystem/commit/5c1736e480ee15749d4e2c6e5f7d25c6c9343a58
