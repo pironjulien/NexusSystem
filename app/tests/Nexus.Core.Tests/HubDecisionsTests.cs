@@ -21,13 +21,21 @@ public sealed class HubDecisionsTests
     [Fact]
     public void UpToDateIsSaidOnlyWhenEveryPublishedVersionWasRead()
     {
-        Assert.Equal(CheckOutcome.Unverified, HubDecisions.Check(storeFailed: false, waiting: false, started: false, unverified: true));
-        Assert.Equal(CheckOutcome.UpToDate, HubDecisions.Check(false, false, false, false));
-        Assert.Equal(CheckOutcome.Unverified, HubDecisions.Check(false, false, true, true)); // the task starts without a network too
-        Assert.Equal(CheckOutcome.Started, HubDecisions.Check(false, false, true, false));
-        Assert.Equal(CheckOutcome.Waiting, HubDecisions.Check(false, true, true, false));
-        Assert.Equal(CheckOutcome.StoreFailed, HubDecisions.Check(true, true, false, false));
+        static CheckOutcome Check(bool storeFailed, bool waiting, bool maintenance, bool started, bool unverified) =>
+            HubDecisions.Check(storeFailed, waiting, maintenance, started, unverified);
+        Assert.Equal(CheckOutcome.Unverified, Check(false, false, false, false, unverified: true));
+        Assert.Equal(CheckOutcome.UpToDate, Check(false, false, false, false, false));
+        Assert.Equal(CheckOutcome.UpToDate, Check(false, false, maintenance: true, false, false));
+        Assert.Equal(CheckOutcome.Unverified, Check(false, false, true, started: true, unverified: true)); // the task starts without a network too
+        Assert.Equal(CheckOutcome.Started, Check(false, false, false, started: true, false));
+        Assert.Equal(CheckOutcome.Waiting, Check(false, waiting: true, false, started: true, false));
+        Assert.Equal(CheckOutcome.StoreFailed, Check(true, waiting: true, maintenance: true, false, false));
     }
+
+    // "Updates started" was said of a product the maintenance leaves alone (its engine built from a repository, off in every AI app).
+    [Fact]
+    public void AProductLeftToTheMaintenanceIsNeverSaidToBeUpdating() =>
+        Assert.Equal(CheckOutcome.MaintenanceRuns, HubDecisions.Check(storeFailed: false, waiting: true, maintenance: true, started: true, unverified: false));
 
     // 1294 x 800 screen pixels at 150 % left some 120 units for a product's page beside its fixed column.
     [Theory]
@@ -45,7 +53,7 @@ public sealed class HubDecisionsTests
         static CheckOutcome Said(string[] late, string[] asked)
         {
             var (waiting, started) = HubDecisions.Late(late, asked.ToHashSet());
-            return HubDecisions.Check(storeFailed: false, waiting.Count > 0, started, unverified: false);
+            return HubDecisions.Check(storeFailed: false, waiting.Count > 0, maintenance: false, started, unverified: false);
         }
         Assert.Equal(CheckOutcome.UpToDate, Said([], ["windows", "browser"]));
         Assert.Equal(CheckOutcome.Started, Said(["windows"], ["windows", "browser"]));

@@ -98,6 +98,9 @@ public sealed class MaintenanceReceipt
     /// <summary>A published engine that did not start here: the previous one was put back and keeps maintaining the
     /// products; that same file is not tried again before Maintainer.EngineRetryInterval.</summary>
     public RefusedEngine? Refused { get; set; }
+    /// <summary>By product, the AI apps whose configuration could not be read when its installer ran: it runs for them once they
+    /// can be. Kept through runs that check nothing, as <see cref="Refused"/>.</summary>
+    public Dictionary<string, List<string>> LeftOut { get; set; } = [];
     /// <summary>What took this run's time, for the history only: each step of a second or more, in milliseconds.</summary>
     public IReadOnlyList<KeyValuePair<string, long>> Steps { get; set; } = [];
     /// <summary>The installers this run started, for the history only (each with its kept output).</summary>
@@ -161,6 +164,17 @@ public sealed class MaintenanceReceipt
                 json.WriteString("version", refused.Version);
                 json.WriteString("sha256", refused.Sha256);
                 json.WriteString("at", refused.At.ToString("O", CultureInfo.InvariantCulture));
+                json.WriteEndObject();
+            }
+            if (LeftOut.Values.Any(ais => ais.Count > 0))
+            {
+                json.WriteStartObject("leftOut");
+                foreach (var (key, ais) in LeftOut.Where(p => p.Value.Count > 0))
+                {
+                    json.WriteStartArray(key);
+                    foreach (var ai in ais) json.WriteStringValue(ai);
+                    json.WriteEndArray();
+                }
                 json.WriteEndObject();
             }
             WriteText(json, "mode", Mode);

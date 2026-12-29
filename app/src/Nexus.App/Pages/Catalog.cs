@@ -163,14 +163,14 @@ static class Catalog
             var unread = await RefreshLatestAsync(folders, cancel);
             lock (Present) Present.Clear();
             var asked = new HashSet<string>();
-            var maintenanceAsked = false;
+            var (maintenanceAsked, maintenanceRuns) = (false, false);
             foreach (var product in chosen.Where(product => ProductUpdates.IsInstalled(product, found, folders) && ProductUpdates.CanRequest(product, folders)))
             {
                 var managed = MaintenanceUpdates.Supports(product) && MaintenanceUpdates.IsInstalled(folders);
                 if (managed && maintenanceAsked) continue;
                 maintenanceAsked |= managed;
                 if (await ProductUpdates.RequestManagedAsync(product, folders, Http, cancel) != UpdateRequest.Started) continue;
-                if (managed) asked.UnionWith(MaintenanceUpdates.Covered(folders)); else asked.Add(product.Key);
+                if (managed) maintenanceRuns = true; else asked.Add(product.Key);
             }
             // Store products: winget takes the Store's current package (the Store's own updates can lag for days).
             var (store, storeFailed) = ("", false);
@@ -186,15 +186,17 @@ static class Catalog
             asked.UnionWith(views.Where(view => view.Pending).Select(view => view.Product.Key));
             var (waiting, started) = HubDecisions.Late(views.Where(view => view.UpdateAvailable).Select(view => view.Product.Key).ToList(), asked);
             var unverified = views.Where(view => view.Installed && (unread.Contains(view.Product.Key) || view.Version is null && view.Latest is not null)).Select(view => view.Product.Name).ToList();
-            var outcome = HubDecisions.Check(storeFailed, waiting.Count > 0, started, unverified.Count > 0);
+            var outcome = HubDecisions.Check(storeFailed, waiting.Count > 0, maintenanceRuns, started, unverified.Count > 0);
             return outcome switch
             {
                 CheckOutcome.StoreFailed => (outcome, store, InfoBarSeverity.Warning),
-                CheckOutcome.Waiting => (outcome, Text.Format("Updates.Some", string.Join(", ", views.Where(view => waiting.Contains(view.Product.Key)).Select(view => view.Product.Name))), InfoBarSeverity.Warning),
+                CheckOutcome.Waiting => (outcome, Text.Format("Updates.Some", Names(waiting)), InfoBarSeverity.Warning),
+                CheckOutcome.MaintenanceRuns => (outcome, Text.Format("Updates.Maintenance", Names(waiting)), InfoBarSeverity.Informational),
                 CheckOutcome.Started => (outcome, Text.Get("Updates.Started"), InfoBarSeverity.Success),
                 CheckOutcome.Unverified => (outcome, Text.Format("Updates.Unverified", string.Join(", ", unverified)), InfoBarSeverity.Warning),
                 _ => (outcome, store.Length > 0 ? store : Text.Get("Updates.UpToDate"), InfoBarSeverity.Success),
             };
+            string Names(IReadOnlyList<string> keys) => string.Join(", ", views.Where(view => keys.Contains(view.Product.Key)).Select(view => view.Product.Name));
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
         catch (Exception error)

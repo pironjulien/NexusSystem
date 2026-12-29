@@ -24,8 +24,14 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
     public bool NetworkFailure, InstallerFailure, InstallerThrows;
     public int Installs, PluginRefresh, EngineRuns;
     public List<string> Downloads = [];
-    public List<string> RunInstallerTargets = [];
+    public List<string?> RunInstallerTargets = [];
     public string? InstalledEngine;
+    public Action<string>? OnHistory;
+    public override void AppendHistory(string line)
+    {
+        base.AppendHistory(line);
+        OnHistory?.Invoke(line);
+    }
     public string? KeptCatalogue;
 
     public bool StatusFailure;
@@ -157,7 +163,7 @@ sealed class FakeServices(UserFolders folders) : MaintenanceServices(folders)
         var product = MaintenanceProduct.All.Single(p => what == $"{p.Name} maintenance");
         Assert.Equal(product.InstallerOnly ? "" : "-UpdateOnly", string.Join(',', arguments));
         File.WriteAllText(log, "fixture installer output\nError: fixture cause\n");
-        RunInstallerTargets.Add(targets ?? "");
+        RunInstallerTargets.Add(targets);  // null, which means every AI app, is never taken for none
         if (InstallerThrows) throw new InvalidOperationException("fixture installer exception");
         Installs++;
         if (InstallerFailure) return Task.FromResult(1);
@@ -980,6 +986,10 @@ public class MaintainerTests
         Assert.Equal("1.21.0", row.GetProperty("installedVersion").GetString());
         Assert.Equal((0, refreshes), (services.Installs, services.PluginRefresh));
         if (state == "pending") Assert.Contains("codex still has plugin", row.GetProperty("message").GetString());
+        // The receipt shows the route: a kept catalogue was invisible in it, to the release check too.
+        var route = Assert.Single(row.GetProperty("profiles").EnumerateArray());
+        Assert.Equal(("codex", "catalogue", kept is null ? "unknown" : "kept"),
+            (route.GetProperty("key").GetString(), route.GetProperty("route").GetString(), route.GetProperty("state").GetString()));
     }
 
     [Theory]
@@ -1065,6 +1075,68 @@ public class MaintainerTests
         var row = Assert.Single(Status(profile).GetProperty("products").EnumerateArray());
         Assert.Equal(("relay", "failed", "1.21.1"), (row.GetProperty("key").GetString(), row.GetProperty("state").GetString(), row.GetProperty("installedVersion").GetString()));
         Assert.Contains($"{unreadable}: its configuration could not be read", row.GetProperty("message").GetString());
+        if (unreadable == "antigravity") Assert.Equal("1.21.1", row.GetProperty("profiles")[0].GetProperty("pluginVersion").GetString());  // Codex's plugin was looked at
+
+        // Same version, still unreadable: said again, nothing installed. A run that checks nothing (offline, updates off) forgets nothing.
+        Assert.Equal(1, await Run());
+        services.NetworkFailure = true;
+        Assert.Equal(1, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        services.NetworkFailure = false;
+        var choices = profile.Write(@".nexus\nexussystem.json", """{"autoUpdate":false}""");
+        Assert.Equal(0, await Run());
+        File.Delete(choices);
+        Assert.Equal([other], services.RunInstallerTargets);
+        // Readable again: the installer of that same version runs for it alone, once.
+        if (unreadable == "codex") profile.Write(@".codex\config.toml", "[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        else profile.Write(@".gemini\config\plugins\nexus-relay\mcp_config.json", "{}");
+        Assert.Equal(0, await Run());
+        Assert.Equal(0, await Run());
+        Assert.Equal([other, unreadable], services.RunInstallerTargets);
+
+        Task<int> Run() => new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken);
+    }
+
+    // The plugin of the AI apps that can be read stayed late as long as another one could not be, whatever the engine's version.
+    [Theory]
+    [InlineData("relay")]
+    [InlineData("windows")]
+    public async Task AnUnreadableAiAppNeverKeepsTheOthersLate(string key)
+    {
+        using var profile = CodexProfile($"[plugins.\"nexus-{key}@nexus-plugins\"]\nenabled=true");
+        var manifest = profile.Write($@".gemini\config\plugins\nexus-{key}\plugin.json", "{}");
+        var config = profile.Write($@".gemini\config\plugins\nexus-{key}\mcp_config.json", "{ not json");
+        var (repository, old, published) = key == "relay" ? ("NexusRelay", "1.21.1", "1.21.1") : ("NexusWindows", "3.9.4", "3.9.5");
+        var services = new FakeServices(profile.Folders) { Found = ["codex", "antigravity"], PluginsOnDisk = false, PluginVersion = published, NothingRuns = true };
+        services.Installed.Clear();
+        services.Installed[key] = old;
+        services.Tags[repository] = "v" + published;
+        Assert.Equal(1, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+        Assert.Equal(1, services.PluginRefresh);
+        var row = Assert.Single(Status(profile).GetProperty("products").EnumerateArray());
+        Assert.Equal(("failed", published), (row.GetProperty("state").GetString(), row.GetProperty("installedVersion").GetString()));
+        Assert.Contains("antigravity: its configuration could not be read", row.GetProperty("message").GetString());
+        if (key == "windows") Assert.Equal(["codex"], services.RunInstallerTargets);
+        Assert.True(File.Exists(manifest));
+        File.WriteAllText(config, "{}");
+        Assert.Equal(0, await new Maintainer(services).RunAsync(true, false, TestContext.Current.CancellationToken));
+    }
+
+    // A plugin still late while another AI app was unreadable was no longer said late, nor refreshed, once that one was repaired.
+    [Fact]
+    public async Task ARepairedAiAppHasItsPluginRefreshedFromTheSameCatalogue()
+    {
+        using var profile = CodexProfile("[plugins.\"nexus-relay@nexus-plugins\"]\nenabled=true");
+        profile.Write(@".gemini\config\plugins\nexus-relay\plugin.json", "{}");
+        var config = profile.Write(@".gemini\config\plugins\nexus-relay\mcp_config.json", "{ not json");
+        var services = new FakeServices(profile.Folders) { Found = ["codex", "antigravity"], PluginsOnDisk = false, PluginVersion = "1.20.2", Stamp = "catalogue 1" };
+        services.Installed.Clear();
+        services.Installed["relay"] = "1.21.0";
+        services.Tags["NexusRelay"] = "v1.21.0";
+        Assert.Equal(1, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        File.WriteAllText(config, "{}");
+        File.WriteAllText(MaintenanceUpdates.RequestedPath(profile.Folders), "");
+        Assert.Equal(2, await new Maintainer(services).RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(2, services.PluginRefresh);
     }
 
     [Fact]
@@ -2128,6 +2200,16 @@ public class MaintainerTests
         downloads = services.Downloads.Count;
         Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
         Assert.Equal(downloads, services.Downloads.Count);
+
+        // Clicked while a run found itself not due: the task's own start is refused by that run's lock, so that run does it.
+        services.OnHistory = _ =>
+        {
+            services.OnHistory = null;
+            File.WriteAllText(MaintenanceUpdates.RequestedPath(profile.Folders), "");
+        };
+        Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.True(services.Downloads.Count > downloads);
+        Assert.False(File.Exists(MaintenanceUpdates.RequestedPath(profile.Folders)));
     }
 
     // Only the previous hourly run dates the next hourly check: a forced or current run (a hand-over included) wrote a

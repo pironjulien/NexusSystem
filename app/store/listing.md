@@ -20,14 +20,14 @@ jour à chaque soumission. Captures : `dist/captures/` (1920 × 1117 : `-Size 19
 - **Support** : https://github.com/pironjulien/NexusSystem/issues
 - **Copyright** : © 2026 Julien Piron
 - **Configuration requise** : Windows 10 version 2004 (19041) ou plus récent, x64 ou ARM64. Au moins une IA parmi Claude
-  Code, Codex ou Antigravity.
+  Code, Codex ou Antigravity pour installer les produits IA.
 
 ## Français (fr-FR)
 
 **Description**
 
-Nécessite au moins une IA installée sur le PC : Claude Code, Codex ou Antigravity. NexusRelay en demande deux,
-NexusKeypad demande Logi Options+, et NexusWpp fonctionne sans IA.
+Pour installer les produits IA, il faut au moins une IA sur le PC : Claude Code, Codex ou Antigravity. NexusRelay en
+demande deux, et NexusKeypad demande aussi Logi Options+. NexusWpp fonctionne sans IA.
 
 NexusSystem est la boutique des outils Nexus : ils donnent à vos IA l'usage de votre PC, de votre téléphone et de
 Chrome, en arrière-plan, pendant que vous continuez à travailler.
@@ -84,8 +84,8 @@ arrière-plan.
 
 **Description**
 
-Requires at least one AI app on the PC: Claude Code, Codex or Antigravity. NexusRelay needs two of them, NexusKeypad
-needs Logi Options+, and NexusWpp works without any.
+Installing the AI products requires at least one AI app on the PC: Claude Code, Codex or Antigravity. NexusRelay needs
+two of them, and NexusKeypad also needs Logi Options+. NexusWpp works without any.
 
 NexusSystem is the store of the Nexus tools: they let your AI apps use your PC, your phone and Chrome, in the
 background, while you keep working.
@@ -149,7 +149,7 @@ Thème sombre en premier, en français pour la fiche fr-FR et en anglais pour en
 NexusAGYmail et NexusInDesign, retirés un mois plus tôt. Regarder chaque image avant l'envoi.
 
 ## Visuels et vidéo
-- « 9:16 Poster art », « 1:1 Box art » et « 16:9 Super hero art » : `store/art.html` (la commande est dans le fichier),
+- « 2:3 Poster art », « 1:1 Box art » et « 16:9 Super hero art » : `store/art.html` (la commande est dans le fichier),
   avec les médaillons de `NexusCommunication/icones/svg`. Le visuel 16:9 prend ceux de `svg/hd/*-round.svg`, sans
   lettrage : Microsoft y interdit tout texte, nom du produit compris. Sur le « Poster art », le texte reste au-dessus du
   tiers bas, que le Store peut recouvrir.

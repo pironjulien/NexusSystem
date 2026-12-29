@@ -135,7 +135,7 @@ static class Steps
 
         async Task Refresh()
         {
-            var bridge = await BrowserBridge.StateAsync(folders, Http);
+            var bridge = App.TakesPictures ? BridgeState.Connected : await BrowserBridge.StateAsync(folders, Http);
             state.Text = Text.Get("Pair." + bridge);
             // Both steps only while Chrome runs without the extension connected; a note being read stays in sight.
             var todo = bridge == BridgeState.Waiting || note.Visibility == Visibility.Visible && bridge != BridgeState.Connected;

@@ -50,6 +50,19 @@ public class WindowsRuntimeTests
         Assert.Null(WindowsRuntime.ReadInstallation(profile.Folders));
     }
 
+    // NexusWindows' page and the home page ask every few seconds: the engine is read again only once it changed.
+    [Fact]
+    public void AnUnchangedEngineIsNotReadAgain()
+    {
+        using var profile = new FakeProfile();
+        var (_, executable) = Install(profile);
+        Assert.NotNull(WindowsRuntime.ReadInstallation(profile.Folders));
+        using (new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.None)) // unreadable meanwhile
+            Assert.NotNull(WindowsRuntime.ReadInstallation(profile.Folders));
+        File.AppendAllText(executable, "changed");
+        Assert.Null(WindowsRuntime.ReadInstallation(profile.Folders));
+    }
+
     [Theory]
     [InlineData("NexusWindows.dll")]
     [InlineData("NexusWindows.deps.json")]

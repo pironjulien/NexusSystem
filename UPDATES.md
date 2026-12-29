@@ -47,7 +47,11 @@ last refresh) and the plugin files on disk. The AI apps' own plugin commands run
 is missing, once a day (`pluginsRefreshedAt` and `pluginsCatalogue` in a product's row), and in a forced run.
 
 "Check for updates" in the app starts the task and leaves `~\.nexus\nexussystem\maintenance\requested`: that run checks
-everything even less than an hour after the last one, then removes the file. It is still an hourly run, not a forced one.
+everything even less than an hour after the last one, and removes the file. It is still an hourly run, not a forced one.
+
+An AI app whose configuration cannot be read fails the product's row, which names it; the engine and the other AI apps are
+updated all the same. The products whose installer writes to the AI apps (NexusAndroid, NexusRelay, NexusFree) run it again for
+that app alone once it can be read (`leftOut` in the receipt).
 
 To request maintenance immediately, an agent runs the task's engine past its hourly pause, then waits for its exit
 code: `$a = (Get-ScheduledTask 'NexusSystem Update').Actions[0]; (Start-Process $a.Execute -ArgumentList

@@ -7,6 +7,9 @@ public enum CheckOutcome
     StoreFailed,
     /// <summary>A newer version is published and still has to be asked for.</summary>
     Waiting,
+    /// <summary>A newer version is published and the maintenance runs: it alone decides which products it installs, so nothing is
+    /// said to be updating.</summary>
+    MaintenanceRuns,
     /// <summary>The published version of an installed product could not be read (no network): nothing says it is up to date,
     /// even when the maintenance task, which starts without a network too, was started.</summary>
     Unverified,
@@ -38,13 +41,13 @@ public static class HubDecisions
         return (wanted.Count > 0 ? wanted : offered).Select(p => p.Key).ToList();
     }
 
-    public static CheckOutcome Check(bool storeFailed, bool waiting, bool started, bool unverified) =>
-        storeFailed ? CheckOutcome.StoreFailed : waiting ? CheckOutcome.Waiting : unverified ? CheckOutcome.Unverified
+    public static CheckOutcome Check(bool storeFailed, bool waiting, bool maintenance, bool started, bool unverified) =>
+        storeFailed ? CheckOutcome.StoreFailed : waiting ? maintenance ? CheckOutcome.MaintenanceRuns : CheckOutcome.Waiting : unverified ? CheckOutcome.Unverified
         : started ? CheckOutcome.Started : CheckOutcome.UpToDate;
 
     /// <summary>
     /// The late products still to be asked for, and whether some of the others are being updated:
-    /// <paramref name="asked"/> holds the products whose update was just started.
+    /// <paramref name="asked"/> holds the products that said they started their own update, never those left to the maintenance.
     /// </summary>
     public static (IReadOnlyList<string> Waiting, bool Started) Late(IReadOnlyCollection<string> late, IReadOnlySet<string> asked) =>
         (late.Where(key => !asked.Contains(key)).ToList(), late.Any(asked.Contains));

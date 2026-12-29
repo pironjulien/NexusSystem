@@ -147,6 +147,12 @@ jobs:
               "${key}: installed '$($row.installedVersion)', published '$($row.publishedVersion)', $($row.state): $($row.message)"
             }
           }
+          # Without its AI apps' routes in the row, the check of kept catalogues above would see nothing.
+          $unseen = foreach ($key in 'windows', 'android', 'browser', 'relay') {
+            $routes = @(($status.products | Where-Object key -eq $key).profiles | Where-Object route -eq 'catalogue' | ForEach-Object key)
+            foreach ($ai in 'claude-code', 'codex') { if ($ai -notin $routes) { "${key}: no catalogue route in $ai" } }
+          }
+          if ($unseen) { throw "Catalogue routes not maintained: $($unseen -join ' | ')" }
           if ($missed) { throw "Products not checked at their published version: $($missed -join ' | ')" }
           if ($run.ExitCode -eq 0 -and $status.state -eq 'success') { 'Checked: every product current.'; exit 0 }
           if ($run.ExitCode -ne 2 -or $status.state -ne 'pending') { throw "NexusMaintenance exit code $($run.ExitCode), state $($status.state)." }

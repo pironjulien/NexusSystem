@@ -29,6 +29,16 @@ public class RepositoryTests
         Assert.Matches(@"\[""" + key + @"""\] = \(""[^""{]+ : \{0\}[^""]*"",\s*""[^""{]+: \{0\}[^""]*""\)", text);
     }
 
+    // The Store's pictures showed NexusBrowser "not installed", or this PC's own bridge.
+    [Fact]
+    public void PicturesNeverReadThisPcsBrowserBridge()
+    {
+        var reads = Directory.GetFiles(Path.Combine(Repository.Root, "app", "src", "Nexus.App", "Pages"), "*.cs")
+            .SelectMany(File.ReadAllLines).Where(line => line.Contains("BrowserBridge.StateAsync(", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(reads);
+        Assert.All(reads, line => Assert.Contains("App.TakesPictures ? BridgeState.Connected :", line));
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]

@@ -263,6 +263,13 @@ public class DesktopExtensionTests
             sums is null ? throw new HttpRequestException("503") : Task.FromResult(sums);
     }
 
+    // An answer cut short left the page's handler as a JSON fault, which it does not expect, and closed the app.
+    [Theory]
+    [InlineData("{\"tag_name\":\"v1.")]
+    [InlineData("{}")]
+    public void AnUnreadableReleaseAnswerIsInvalidData(string body) =>
+        Assert.Throws<InvalidDataException>(() => MaintenanceServices.PublishedTag("NexusBrowser", body));
+
     sealed class Verified(UserFolders folders) : MaintenanceServices(folders)
     {
         public override Task<PublishedFile> PublishedAssetAsync(string repository, string name, string file, CancellationToken cancel)
@@ -281,7 +288,9 @@ public class DesktopExtensionTests
         var file = profile.Write(@".nexus\claude-desktop\nexus-android.mcpb", "former");
         var cancel = TestContext.Current.CancellationToken;
         await Assert.ThrowsAsync<HttpRequestException>(() => extension.DownloadAsync(new Release(profile.Folders, null), cancel));
-        await Assert.ThrowsAnyAsync<Exception>(() => extension.DownloadAsync(new Release(profile.Folders, $"{new string('b', 64)}  get.ps1\n"), cancel));
+        // The exact refusal: a download attempted all the same would fail here too, but on the network.
+        var absent = await Assert.ThrowsAsync<InvalidDataException>(() => extension.DownloadAsync(new Release(profile.Folders, $"{new string('b', 64)}  get.ps1\n"), cancel));
+        Assert.EndsWith("is absent from the checksum file.", absent.Message);
         Assert.Equal("former", File.ReadAllText(file));
         Assert.Equal(file, await extension.DownloadAsync(new Verified(profile.Folders), cancel));
         Assert.StartsWith("NexusAndroid/nexus-android", File.ReadAllText(file));

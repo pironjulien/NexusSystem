@@ -67,8 +67,7 @@ public static class WindowsRuntime
                 if (artifact.Name.IndexOfAny(['/', '\\', ':']) >= 0 || artifact.Name is "." or "..") return null;
                 var digest = artifact.Value.GetString();
                 if (digest is null || !Regex.IsMatch(digest, "^[a-fA-F0-9]{64}$")) return null;
-                using var file = File.OpenRead(Path.Combine(Path.GetDirectoryName(expected)!, artifact.Name));
-                if (!Convert.ToHexString(SHA256.HashData(file)).Equals(digest, StringComparison.OrdinalIgnoreCase)) return null;
+                if (!Digest(Path.Combine(Path.GetDirectoryName(expected)!, artifact.Name)).Equals(digest, StringComparison.OrdinalIgnoreCase)) return null;
             }
             // The stable path counts only once its installer has put it there.
             var stable = StablePath(folders);
@@ -79,6 +78,20 @@ public static class WindowsRuntime
         {
             return null; // A manifest being replaced, missing files or mismatched bytes are never a verified installation.
         }
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, string Digest)> Digests = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A file's SHA-256, computed again only when its size or date changed: the app's pages ask every few seconds.</summary>
+    static string Digest(string path)
+    {
+        var info = new FileInfo(path);
+        var (length, written) = (info.Length, info.LastWriteTimeUtc);
+        if (Digests.TryGetValue(path, out var known) && known.Length == length && known.Written == written) return known.Digest;
+        using var file = File.OpenRead(path);
+        var digest = Convert.ToHexString(SHA256.HashData(file));
+        Digests[path] = (length, written, digest);
+        return digest;
     }
 
     public static WindowsConnection Connection(AiApp app, IEnumerable<RunningServer> running, WindowsInstallation? installation)

@@ -198,8 +198,18 @@ public partial class MaintenanceServices(UserFolders folders)
             answer.EnsureSuccessStatusCode();
             return await answer.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         }, cancel).ConfigureAwait(false);
-        using var document = JsonDocument.Parse(body);
-        return document.RootElement.Text("tag_name") ?? throw new InvalidDataException($"{repository} has no published release.");
+        return PublishedTag(repository, body);
+    }
+
+    /// <summary>The tag in the API's answer; one cut short is refused as any other invalid data, not as a JSON fault.</summary>
+    internal static string PublishedTag(string repository, string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.Text("tag_name") ?? throw new InvalidDataException($"{repository} has no published release.");
+        }
+        catch (JsonException error) { throw new InvalidDataException($"GitHub's answer about {repository}'s latest release could not be read.", error); }
     }
 
     protected virtual async Task<string> ManifestAsync(string repository, string tag, CancellationToken cancel) =>

@@ -45,6 +45,7 @@ public static class Text
         ["Updates.Unverified"] = ("Impossible de savoir si une mise à jour existe pour {0} (pas de réseau ?). Réessayez dans un instant.", "Could not find out whether an update exists for {0} (no network?). Try again in a moment."),
         ["Updates.Started"] = ("Mises à jour lancées en arrière-plan. Vos sessions restent ouvertes.", "Updates started in the background. Your sessions stay open."),
         ["Updates.Some"] = ("Mise à jour disponible pour {0} : bouton de mise à jour en face.", "Update available for {0}: its update button on its card."),
+        ["Updates.Maintenance"] = ("Nouvelle version publiée pour {0}. La maintenance tourne en arrière-plan et installe ce qu'elle gère, sans fermer vos sessions. Si le bouton de mise à jour reste affiché ensuite, utilisez-le.", "A newer version is published for {0}. Maintenance is running in the background and installs what it manages, without closing your sessions. If the update button is still there afterwards, use it."),
         ["Updates.Failed"] = ("La recherche n'a pas abouti (pas de réseau ?). Réessayez dans un instant.", "The check did not go through (no network?). Try again in a moment."),
         ["Tab.ThisPc"] = ("Sur ce PC", "On this PC"),
         ["PageOffline"] = ("La page du produit n'a pas pu être chargée (pas de réseau ?). Elle reste sur le site :", "The product's page could not be loaded (no network?). It is on the website:"),

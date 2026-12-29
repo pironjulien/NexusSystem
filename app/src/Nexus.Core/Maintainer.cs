@@ -15,6 +15,15 @@ public sealed partial class Maintainer(MaintenanceServices services)
 
     public async Task<int> RunAsync(bool current, bool force, CancellationToken cancel = default)
     {
+        var code = await RunOnceAsync(current, force, cancel).ConfigureAwait(false);
+        // "Check for updates" clicked while a run found itself not due: the start it asked for met this run's lock.
+        return notDue && File.Exists(MaintenanceUpdates.RequestedPath(Folders)) ? await RunOnceAsync(current, force, cancel).ConfigureAwait(false) : code;
+    }
+
+    bool notDue;
+
+    async Task<int> RunOnceAsync(bool current, bool force, CancellationToken cancel)
+    {
         var root = MaintenanceUpdates.Root(Folders);
         Directory.CreateDirectory(root);
         // The file lock is released by Windows even after an interrupted run. No stale lock heuristics or process kills.
@@ -78,17 +87,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
         {
             try
             {
-                // "Check for updates" in the app: this run is due now. A mark that cannot be removed only makes the next one due too.
+                // "Check for updates" in the app: this run is due now. Only a mark it saw is removed: one left later is another request.
+                // A mark that cannot be removed only makes the next run due too.
                 var requested = File.Exists(MaintenanceUpdates.RequestedPath(Folders));
-                try { File.Delete(MaintenanceUpdates.RequestedPath(Folders)); }
+                try { if (requested) File.Delete(MaintenanceUpdates.RequestedPath(Folders)); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* held: next time */ }
-                if (LocalSettings.AutoUpdateDisabled(Folders))
-                {
-                    state.State = "disabled";
-                    state.Message = "Automatic updates are disabled in nexussystem.json.";
-                    result = 0;
-                    return 0;
-                }
                 try { previous = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders)); }
                 catch (JsonException error)
                 {
@@ -96,6 +99,14 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     services.Errors.Error($"Engine {services.ManagerVersion}: the last receipt {MaintenanceUpdates.StatusPath(Folders)} was unreadable and is replaced", error);
                 }
                 state.Refused = RefusedBefore(previous);  // kept through runs that never reach the engine check (offline)
+                state.LeftOut = LeftOutBefore(previous);
+                if (LocalSettings.AutoUpdateDisabled(Folders))
+                {
+                    state.State = "disabled";
+                    state.Message = "Automatic updates are disabled in nexussystem.json.";
+                    result = 0;
+                    return 0;
+                }
                 // Only a run that started after the last receipt was written can have ended without one.
                 if (vanished is not null && !(When(lockStart) is { } begun && (When(previous?.Text("checked_at")) is not { } written || begun > written)))
                     vanished = null;
@@ -112,7 +123,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack &&
                     next <= DateTimeOffset.UtcNow + TimeSpan.FromHours(1) + DueSlack)
                 {
-                    preserve = true;
+                    preserve = notDue = true;
                     result = previous.Value.Text("state") switch { "failed" => 1, "pending" => 2, _ => 0 };
                     services.AppendHistory(new MaintenanceReceipt
                     {
@@ -305,8 +316,12 @@ public sealed partial class Maintainer(MaintenanceServices services)
         }
         await using (gate.ConfigureAwait(false))
         {
+            JsonElement? last = null;
+            try { last = JsonFiles.Read(MaintenanceUpdates.StatusPath(Folders)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { /* replaced below */ }
             var state = new MaintenanceReceipt
             {
+                LeftOut = LeftOutBefore(last),
                 ManagerVersion = services.ManagerVersion, Mode = mode, State = "failed", Retryable = true, DurationMs = 0,
                 Latest = successor.Version, Catalogue = successor.Tag, NextCheckAt = DateTimeOffset.UtcNow.AddMinutes(15),
                 Refused = new RefusedEngine(successor.Version, successor.Sha256, DateTimeOffset.UtcNow),
@@ -347,6 +362,11 @@ public sealed partial class Maintainer(MaintenanceServices services)
     static RefusedEngine? RefusedBefore(JsonElement? previous) =>
         previous?.Item("refusedEngine") is { ValueKind: JsonValueKind.Object } refused && refused.Text("version") is { } version &&
         refused.Text("sha256") is { } sha256 && When(refused.Text("at")) is { } at ? new RefusedEngine(version, sha256, at) : null;
+
+    static Dictionary<string, List<string>> LeftOutBefore(JsonElement? previous) =>
+        previous?.Item("leftOut") is { ValueKind: JsonValueKind.Object } products
+            ? products.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Array)
+                .ToDictionary(p => p.Name, p => p.Value.EnumerateArray().Select(ai => ai.ToString()).ToList()) : [];
 
     /// <summary>The run holding maintenance.lock, as it wrote itself there: engine, process, mode and start.</summary>
     public static string LockHolder(string lockPath)
@@ -445,44 +465,44 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     }
                     continue;
                 }
-                var simple = new MaintenanceRow { Key = product.Key, InstalledVersion = installedOnly };
+                var (every, unread) = ReadProfiles(product, found, skip);
+                var simple = new MaintenanceRow { Key = product.Key, InstalledVersion = installedOnly, Profiles = every };
                 try
                 {
                     var tag = await services.Clock.MeasureAsync("release checks", () => services.LatestTagAsync(product.Repository, cancel)).ConfigureAwait(false);
                     if (!ReleaseRules.StableTag().IsMatch(tag)) throw new InvalidDataException("Invalid published version.");
                     var published = ReleaseRules.TagVersion(tag);
                     simple.PublishedVersion = published;
-                    var unreadable = new List<string>();
-                    if (ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly))
+                    // The AI apps an earlier update left out get this version's installer once they can be read, versions equal or not.
+                    var newer = ReleaseRules.Number(published) > ReleaseRules.Number(installedOnly);
+                    var owed = state.LeftOut.GetValueOrDefault(product.Key) ?? [];
+                    var configured = every.Where(r => r.State is not ("missing" or "disabled")).Select(r => r.Key).ToList();
+                    if (newer) state.LeftOut[product.Key] = owed = [.. owed.Union(unread.Keys)];
+                    else configured = [.. configured.Intersect(owed)];
+                    if (newer || configured.Count > 0)
                     {
                         var release = await services.PublishedInstallerAsync(product.Repository, work, cancel).ConfigureAwait(false);
                         if (release.Tag != tag) throw new InvalidOperationException("Release changed while preparing the update; retry on the next cycle.");
                         // Its own AI apps only, none included: without a list, the installer configures every one it finds.
                         // One that cannot be read is left out and said below: the engine is updated all the same.
-                        var targets = string.Join(',', found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai) && Configured(ai)));
-                        bool Configured(string ai)
-                        {
-                            try { return ReadProfile(product, ai).State is not ("missing" or "disabled"); }
-                            catch (InvalidOperationException error)
-                            {
-                                unreadable.Add(error.Message);
-                                return false;
-                            }
-                        }
-                        installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, targets, cancel).ConfigureAwait(false);
+                        installedOnly = await RunInstallerAsync(state, product, simple, release.Path, [], published, string.Join(',', configured), cancel).ConfigureAwait(false);
+                        var (after, unreadAfter) = ReadProfiles(product, found, skip);  // as the installer left them
+                        every.Clear();
+                        every.AddRange(after);
+                        state.LeftOut[product.Key] = [.. owed.Intersect(unread.Keys)];
+                        foreach (var (ai, why) in unreadAfter) unread.TryAdd(ai, why);
                     }
+                    else state.LeftOut[product.Key] = [.. owed.Intersect(unread.Keys)];
                     simple.State = "success";
                     simple.Message = "Published version installed.";
                     if (product.Key == "keypad") CheckKeypadLoad(simple, installedOnly);
                     else services.WriteProductStatus(product.Key, installedOnly, simple.PublishedVersion);
-                    if (unreadable.Count > 0) throw new InvalidOperationException(string.Join(' ', unreadable));
                     // 2026-12-21: NexusRelay 1.21.0 was installed and reported as such while Claude Code kept the hooks of
                     // its 1.20.2 plugin until one of its own next starts. Read from disk: nothing runs when they match.
-                    var routes = found.Where(ai => ai is "claude-code" or "codex" && product.Targets.Contains(ai) && !skip.Contains(ai))
-                        .Select(ai => ReadProfile(product, ai)).Where(r => r.Route == "catalogue").ToList();
+                    var routes = every.Where(r => r.Route == "catalogue").ToList();
                     var before = Before(product.Key);
                     if (routes.Count == 0 || services.PluginsCurrent(product, routes, published)) { /* nothing late */ }
-                    else if (CatalogueAlreadyRead(state, before, stamp))
+                    else if (CatalogueAlreadyRead(state, before, stamp) && before?.Text("state") != "failed")
                     {
                         // This very catalogue already left the plugin late (not pinned yet, or the user's own): the AI apps'
                         // command lines would bring nothing more, and Codex downloads its whole remote catalogue for them.
@@ -511,17 +531,22 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     simple.State = "failed";
                     simple.Message = MaintenanceServices.Describe(error);
                 }
+                SayUnread(simple, unread);
                 state.Products.Add(simple);
                 services.WriteStatus(state);
                 continue;
             }
 
             string? installed = null;
-            List<MaintenanceRoute> profiles;
+            List<MaintenanceRoute> profiles, active;
+            Dictionary<string, string> unreadable;
             try
             {
                 installed = services.InstalledVersion(product);
-                profiles = found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai)).Select(ai => ReadProfile(product, ai)).ToList();
+                (profiles, unreadable) = ReadProfiles(product, found, skip);
+                active = profiles.Where(p => p.Route is not null and not "custom").ToList();
+                // The other AI apps are maintained without the one that cannot be read; alone, it may be the only one in use.
+                if (unreadable.Count > 0 && active.Count == 0) throw new InvalidOperationException(string.Join(' ', unreadable.Values));
             }
             catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
             {
@@ -536,7 +561,6 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 services.WriteStatus(state);
                 continue;
             }
-            var active = profiles.Where(p => p.Route is not null and not "custom").ToList();
             if (installed is null && active.Count == 0) continue;
             var row = new MaintenanceRow { Key = product.Key, InstalledVersion = installed, Profiles = profiles };
             try
@@ -725,6 +749,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                 row.State = "failed";
                 row.Message = MaintenanceServices.Describe(error);
             }
+            SayUnread(row, unreadable);
             state.Products.Add(row);
             services.WriteStatus(state);
         }
@@ -823,6 +848,24 @@ public sealed partial class Maintainer(MaintenanceServices services)
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(prefix + suffix)))
                 throw new InvalidOperationException($"A {product} development/test override is set; unattended maintenance will not execute it.");
         }
+    }
+
+    /// <summary>The product's routes in the AI apps found here, and why each of the others could not be read.</summary>
+    (List<MaintenanceRoute> Read, Dictionary<string, string> Unreadable) ReadProfiles(MaintenanceProduct product, IReadOnlyList<string> found, IReadOnlyList<string> skip)
+    {
+        var (read, unreadable) = (new List<MaintenanceRoute>(), new Dictionary<string, string>());
+        foreach (var ai in found.Where(ai => product.Targets.Contains(ai) && !skip.Contains(ai)))
+        {
+            try { read.Add(ReadProfile(product, ai)); }
+            catch (InvalidOperationException error) { unreadable[ai] = error.Message; }
+        }
+        return (read, unreadable);
+    }
+
+    /// <summary>An AI app that cannot be read fails the row, whatever was updated without it.</summary>
+    static void SayUnread(MaintenanceRow row, Dictionary<string, string> unreadable)
+    {
+        if (unreadable.Count > 0) (row.State, row.Message) = ("failed", $"{string.Join(' ', unreadable.Values)} {row.Message}");
     }
 
     /// <summary><see cref="Profile"/>, a configuration that cannot be read being named: the AI app, then the cause.</summary>

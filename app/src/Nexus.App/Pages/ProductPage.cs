@@ -419,7 +419,7 @@ public sealed partial class ProductPage : UserControl
                 return (processes, installation, device);
             }, lifetime.Token);
             var bridge = product == Products.Browser
-                ? await BrowserBridge.StateAsync(folders, Http, cancel: lifetime.Token) : (BridgeState?)null;
+                ? App.TakesPictures ? BridgeState.Connected : await BrowserBridge.StateAsync(folders, Http, cancel: lifetime.Token) : (BridgeState?)null;
             if (lifetime.IsCancellationRequested) return;
             var ais = AiApps.Find(folders);
             var installed = ProductUpdates.IsInstalled(product, ais, folders);
