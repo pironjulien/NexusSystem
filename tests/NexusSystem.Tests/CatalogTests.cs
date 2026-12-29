@@ -343,18 +343,20 @@ public class CatalogTests
     {
         var manifest = Json(Folder(CodexCatalog, "nexus-relay"), ".codex-plugin/plugin.json");
             // The edit guard: the relay's native engine at the stable path its installer keeps, synchronously. Codex
-            // reads no variable in a command: cmd.exe expands %USERPROFILE%, whether Codex runs the line through a
-            // shell or splits it. NexusRelay's installer recognises it (NexusRelay.exe --edit-guard, apply_patch).
+            // reads no variable in a command: cmd.exe expands !USERPROFILE!, whether Codex runs the line through a
+            // shell or splits it. Since NexusRelay 1.25.2 the whole line is one quoted string: PowerShell, which Codex
+            // uses, read "&" and "exit /b" itself and reported every hook as failed.
+            // NexusRelay's installer recognises it (NexusRelay.exe --edit-guard, apply_patch).
             // Since NexusRelay 1.18.4 each line ends with "|| exit /b 0": an engine that cannot be started (quarantined
             // by an antivirus on 30/11/2026) lets the edit through instead of making Codex refuse every edit.
-            const string guard = """cmd.exe /d /c \"%USERPROFILE%\\.nexus\\nexus-relay\\bin\\NexusRelay.exe\" --edit-guard codex""";
+            const string guard = """cmd.exe /d /v:on /c \"!USERPROFILE!\\.nexus\\nexus-relay\\bin\\NexusRelay.exe --edit-guard codex""";
             // Since 1.18.11 it also leaves a dated line in hook-failures.log.
-            const string open = """ || echo %DATE% %TIME% edit_guard codex>>%USERPROFILE%\\.nexus\\nexus-relay\\hook-failures.log 2>nul & exit /b 0""";
+            const string open = """ || echo !DATE! !TIME! edit_guard codex>>!USERPROFILE!\\.nexus\\nexus-relay\\hook-failures.log 2>nul & exit /b 0""";
             var expected = $$$"""
                 {"hooks":{
-                  "PreToolUse":[{"matcher":"apply_patch","hooks":[{"type":"command","command":"{{{guard}}}{{{open}}}","timeout":15,"async":false}]}],
-                  "PostToolUse":[{"matcher":"apply_patch","hooks":[{"type":"command","command":"{{{guard}}} --finish-tool{{{open}}}","timeout":15,"async":false}]}],
-                  "Stop":[{"hooks":[{"type":"command","command":"{{{guard}}} --finish-session{{{open}}}","timeout":15,"async":false}]}]}}
+                  "PreToolUse":[{"matcher":"apply_patch","hooks":[{"type":"command","command":"{{{guard}}}{{{open}}}\"","timeout":15,"async":false}]}],
+                  "PostToolUse":[{"matcher":"apply_patch","hooks":[{"type":"command","command":"{{{guard}}} --finish-tool{{{open}}}\"","timeout":15,"async":false}]}],
+                  "Stop":[{"hooks":[{"type":"command","command":"{{{guard}}} --finish-session{{{open}}}\"","timeout":15,"async":false}]}]}}
                 """;
             Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), manifest["hooks"]), "relay: native edit guard from its stable path");
     }
