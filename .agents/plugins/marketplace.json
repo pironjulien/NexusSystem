@@ -10,7 +10,7 @@
         "source": "git-subdir",
         "url": "https://github.com/pironjulien/NexusAndroid.git",
         "path": "plugin",
-        "ref": "v1.5.5"
+        "ref": "v1.6.0"
       },
       "policy": {
         "installation": "AVAILABLE",
