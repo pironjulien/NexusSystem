@@ -20,6 +20,9 @@ Three axes guide every design choice, for every product and every AI:
 
 English by default; French available when Windows is in French.
 
+Visual marks: the product's logo alone, never a bubble, badge or alert added to it. An established icon does not change
+without the user's explicit approval.
+
 ## 1. Change and test locally
 
 - Work in the product's own repository (`NexusHarness\<Product>`, one public repository per product).
