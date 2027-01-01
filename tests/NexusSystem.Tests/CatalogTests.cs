@@ -33,8 +33,8 @@ public class CatalogTests
     /// <summary>Codex reads no variable in a plugin's command: the native engine is reached from its stable folder.</summary>
     static readonly Dictionary<string, string> CodexServers = new()
     {
-        ["nexus-relay"] = """{"nexus-relay":{"url":"http://127.0.0.1:16181/mcp?agent=codex","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60}}""",
-        ["nexus-android"] = """{"nexus-android":{"url":"http://127.0.0.1:16180/mcp","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60}}""",
+        ["nexus-relay"] = """{"nexus-relay":{"url":"http://127.0.0.1:16181/mcp?agent=codex","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60,"tool_timeout_sec":660}}""",
+        ["nexus-android"] = """{"nexus-android":{"url":"http://127.0.0.1:16180/mcp","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60,"tool_timeout_sec":900}}""",
         ["nexus-browser"] = """{"nexus-browser":{"url":"http://127.0.0.1:16182/mcp?agent=codex","bearer_token_env_var":"NEXUS_MCP_TOKEN","startup_timeout_sec":60}}""",
         ["nexus-windows"] = """{"nexus-windows":{"command":"cmd.exe","args":["/d","/c","cd","/d","%USERPROFILE%\\.nexus\\nexus-windows","&&",".\\NexusWindows.exe","--mcp","--agent","codex"],"startup_timeout_sec":120}}""",
         ["nexus-free"] = """{"nexus-free":{"command":"cmd.exe","args":["/d","/c","cd","/d","%USERPROFILE%\\.nexus\\nexus-free","&&",".\\NexusFree.exe","--mcp"],"startup_timeout_sec":120,"tool_timeout_sec":3600}}""",
@@ -191,7 +191,19 @@ public class CatalogTests
         Assert.Equal((string?)claude["description"], (string?)manifest["description"]);
         var skillsFolder = (string?)manifest["skills"] ?? "";
         Assert.StartsWith("./", skillsFolder);
-        if (name is not ("nexus-relay" or "nexus-keypad")) Assert.Null(manifest["hooks"]);
+        // The end of a turn, told to the product's own service by Codex itself: no program is started.
+        if (name is "nexus-browser" or "nexus-android")
+        {
+            var events = manifest["hooks"]!["hooks"]!.AsObject();
+            Assert.Equal(["Stop", "Interrupt", "SubagentStop"], events.Select(e => e.Key));
+            foreach (var (when, groups) in events)
+            {
+                var hook = Assert.Single(Assert.Single(groups!.AsArray())!["hooks"]!.AsArray())!;
+                Assert.Equal(("mcp_tool", name, "turn_ended", when), ((string?)hook["type"], (string?)hook["server"], (string?)hook["tool"], (string?)hook["input"]?["event"] ?? when));
+                Assert.InRange((int)hook["timeout"]!, 1, 3);
+            }
+        }
+        else if (name is not ("nexus-relay" or "nexus-keypad")) Assert.Null(manifest["hooks"]);
         Assert.False(string.IsNullOrEmpty((string?)manifest["interface"]?["displayName"]));
         foreach (var (field, size) in new[] { ("composerIcon", 64), ("logo", 512) })
         {
