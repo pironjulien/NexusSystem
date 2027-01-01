@@ -167,7 +167,8 @@ step has no API; asking the user is the last resort.
 
 ## 5. Checks before saying "done"
 
-- Wait for CI with `gh run watch <run-id> --exit-status` (it blocks and fails on a red run), and read runs with gh's
+- Wait for CI with `gh run watch <run-id> --exit-status` (it blocks and fails on a red run), in the background when the AI
+  app can run a command that way, to go on working meanwhile; read runs with gh's
   own `--json … --jq`, never an external `jq` that a PC may lack. `gh run list --commit` takes the full SHA; a short
   SHA matches nothing. A waiting loop stops at its first command error instead of spinning on empty output (a CI wait
   ran blind on 08/11/2026).
