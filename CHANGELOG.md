@@ -8,6 +8,12 @@ versions have no GitHub release since 1.0.5.0). The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.12.35] - 2027-01-01
+
+### Fixed
+- "Check for updates" clicked while the maintenance is already running is answered as soon as that run ends, no longer at the next
+  hourly run.
+
 ## [app 1.0.44.0] - 2026-12-29
 
 ### Fixed
@@ -2060,7 +2066,8 @@ Sent to the Store on 2026-10-27 (submission 4, x64+ARM64 bundle, Windows App Cer
   server instructions or tool list name anyone (neutral texts since nexus-android 0.6.2, nexus-windows 0.9.3 and
   nexus-browser 2.10.0). CI on Windows.
 
-[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.34...HEAD
+[Unreleased]: https://github.com/pironjulien/NexusSystem/compare/v1.12.35...HEAD
+[1.12.35]: https://github.com/pironjulien/NexusSystem/compare/v1.12.34...v1.12.35
 [app 1.0.44.0]: https://github.com/pironjulien/NexusSystem/tree/main
 [1.12.34]: https://github.com/pironjulien/NexusSystem/compare/v1.12.33...v1.12.34
 [app 1.0.43.0]: https://github.com/pironjulien/NexusSystem/commit/ec0ac3b798b0854a1ac74319fb91ed8451064316

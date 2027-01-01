@@ -96,7 +96,7 @@ the exact `pin-plugin.ps1` line to run. A workflow cannot pin by itself: `main` 
 
 On the user's PC, do not wait for the hourly maintenance: once the stable release is published, run
 `pwsh app/tools/update-now.ps1` and check that the product reached the new version. It runs the task's engine at once,
-forced past its hourly check, waits for it, prints each product's row and returns the engine's exit code. It starts the
+forced past its hourly check (after the end of a run already at work), waits for it, prints each product's row and returns the engine's exit code. It starts the
 engine through WMI because a child of the packaged Claude app inherits its redirected AppData, so `setup` misses the
 real AI app configs, as on 16/12/2026. Exit code 0, row state `installed-in-use`: installed, conversations opened before
 keep their engine until they restart, each AI app and version named in its message; `pending`, exit code 2, only for an

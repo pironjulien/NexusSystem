@@ -2376,6 +2376,32 @@ public class MaintainerTests
         Assert.Equal(0, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
         Assert.True(services.Downloads.Count > downloads);
         Assert.False(File.Exists(MaintenanceUpdates.RequestedPath(profile.Folders)));
+
+        // Clicked while a run was at work: that run does it too once finished, instead of leaving it to the next hour.
+        var requested = MaintenanceUpdates.RequestedPath(profile.Folders);
+        services.OnHistory = _ =>
+        {
+            services.OnHistory = null;
+            File.WriteAllText(requested, "");
+        };
+        lines = History(profile).Count;
+        Assert.Equal(0, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
+        Assert.Equal(lines + 2, History(profile).Count);
+        Assert.False(File.Exists(requested));
+
+        // A mark that cannot be removed: one more run, never a loop.
+        File.WriteAllText(requested, "");
+        lines = History(profile).Count;
+        using (new FileStream(requested, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal(0, await maintainer.RunAsync(false, true, TestContext.Current.CancellationToken));
+        Assert.Equal(lines + 2, History(profile).Count);
+
+        // Refused by another run's lock: that run answers the request, this one is not refused twice.
+        lines = History(profile).Count;
+        using (new FileStream(Path.Combine(MaintenanceUpdates.Root(profile.Folders), "maintenance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
+            Assert.Equal(2, await maintainer.RunAsync(false, false, TestContext.Current.CancellationToken));
+        Assert.Equal(lines + 1, History(profile).Count);
+        Assert.True(File.Exists(requested));
     }
 
     // Only the previous hourly run dates the next hourly check: a forced or current run (a hand-over included) wrote a

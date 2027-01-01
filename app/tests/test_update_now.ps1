@@ -22,6 +22,7 @@ function Get-ScheduledTask([string]$TaskName) {
     [pscustomobject]@{ Actions = @([pscustomobject]@{ Execute = $engine; Arguments = '--current' }) }
 }
 $userProfile = $env:USERPROFILE
+$runs = [Collections.Generic.List[Diagnostics.Process]]::new()
 try {
     $env:USERPROFILE = $work
     $env:NEXUS_UPDATE_PROBE = 'inherited'
@@ -42,6 +43,46 @@ try {
         Assert-Update ($LASTEXITCODE -eq 2 -and $output -match 'no receipt of its own' -and $output -notmatch 'relay:') "Another run's receipt was reported ('$state', exit code $LASTEXITCODE):`n$output"
     }
 
+    # A run already at work is waited for, its lock held as the engine holds it; a second one that slipped in, too.
+    $maintenance = Join-Path $work '.nexus\nexussystem\maintenance'
+    $null = New-Item -ItemType Directory -Force $maintenance
+    $lock = Join-Path $maintenance 'maintenance.lock'
+    $runner = Join-Path $work 'NexusMaintenance.exe'
+    Copy-Item (Join-Path $env:SystemRoot 'System32\PING.EXE') $runner
+    function Invoke-Run([int]$Seconds) { $run = Start-Process $runner "-n $($Seconds + 1) 127.0.0.1" -WindowStyle Hidden -PassThru; $null = $run.Handle; $runs.Add($run); $run }
+    function Get-Holder($Process, [datetime]$At) { @{ engine = '9.9.9'; pid = $Process.Id; mode = 'hourly'; startedAt = $At.ToUniversalTime().ToString('O') } | ConvertTo-Json -Compress }
+    $first = Invoke-Run 5
+    $gate = [IO.FileStream]::new($lock, 'Create', 'ReadWrite', 'Read')
+    try {
+        $gate.Write([Text.Encoding]::UTF8.GetBytes((Get-Holder $first (Get-Date))))
+        $gate.Flush()
+        Set-Content -LiteralPath $receipt -Value '{"state":"success","products":[]}'
+        Write-Engine 'pending' 2
+        $output = & $tool 6>&1 | Out-String
+    } finally { $gate.Dispose() }
+    Assert-Update ($output -match "process $($first.Id)" -and $output -match 'relay: pending') "The run at work was not waited for:`n$output"
+    Assert-Update ((Get-Item (Join-Path $work 'started.txt')).LastWriteTime -ge $first.ExitTime.AddSeconds(1)) 'The engine was started during the run at work.'
+
+    Remove-Item -LiteralPath $lock
+    Set-Content -LiteralPath $receipt -Value '{"state":"success","products":[]}'
+    $second = Invoke-Run 8
+    Set-Content -LiteralPath (Join-Path $work 'slipped.json') -Value (Get-Holder $second (Get-Date))
+    # Refused the first time by the run that slipped in, then its own receipt.
+    Set-Content -LiteralPath $engine -Encoding ascii -Value "@if exist `"%~dp0slipped.json`" (move /y `"%~dp0slipped.json`" `"$lock`" >nul & ping -n 3 127.0.0.1 >nul & exit 2)`r`n@ping -n 3 127.0.0.1 >nul`r`n@copy /y `"%~dp0pending.json`" `"$receipt`" >nul`r`n@exit 2"
+    $output = & $tool 6>&1 | Out-String
+    Assert-Update ($second.HasExited -and $output -match "process $($second.Id)" -and $output -match 'relay: pending') "The run that slipped in was not waited for:`n$output"
+
+    # A name left by a dead run whose number another process took, or a process that is not the engine: nothing to wait for.
+    $later = Invoke-Run 60
+    Write-Engine 'pending' 2
+    foreach ($left in (Get-Holder $later (Get-Date).AddHours(-1)), (Get-Holder (Get-Process -Id $PID) (Get-Date))) {
+        Set-Content -LiteralPath $lock -Value $left
+        Set-Content -LiteralPath $receipt -Value '{"state":"success","products":[]}'
+        $output = & $tool 6>&1 | Out-String
+        Assert-Update ($output -notmatch 'waiting for its end' -and $output -match 'relay: pending') "A process that is not the run at work was waited for:`n$output"
+    }
+    Remove-Item -LiteralPath $lock
+
     # No receipt is never a success.
     Write-Engine '' 0
     $output = & $tool 6>&1 | Out-String
@@ -49,7 +90,8 @@ try {
 } finally {
     $env:USERPROFILE = $userProfile
     $env:NEXUS_UPDATE_PROBE = $null
+    foreach ($run in $runs) { if (-not $run.HasExited) { $run.Kill(); $run.WaitForExit() } }
     Remove-Item -LiteralPath $work -Recurse -Force
 }
-'OK update now: started outside this process, waited for, its own receipt and exit code only'
+'OK update now: started outside this process, waited for after any run at work, its own receipt and exit code only'
 exit 0

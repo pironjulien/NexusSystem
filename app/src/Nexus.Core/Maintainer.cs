@@ -16,14 +16,17 @@ public sealed partial class Maintainer(MaintenanceServices services)
     public async Task<int> RunAsync(bool current, bool force, CancellationToken cancel = default)
     {
         var code = await RunOnceAsync(current, force, cancel).ConfigureAwait(false);
-        // "Check for updates" clicked while a run found itself not due: the start it asked for met this run's lock.
-        return notDue && File.Exists(MaintenanceUpdates.RequestedPath(Folders)) ? await RunOnceAsync(current, force, cancel).ConfigureAwait(false) : code;
+        // "Check for updates" clicked during this run, due or not: the start it asked for met this run's lock. Once only: a
+        // mark that cannot be removed waits for the next hourly run.
+        return carriedOut && File.Exists(MaintenanceUpdates.RequestedPath(Folders)) ? await RunOnceAsync(current, force, cancel).ConfigureAwait(false) : code;
     }
 
-    bool notDue;
+    /// <summary>This process held the lock and did not hand over: a refused run or a newer engine leaves the request to the other one.</summary>
+    bool carriedOut;
 
     async Task<int> RunOnceAsync(bool current, bool force, CancellationToken cancel)
     {
+        carriedOut = false;
         var root = MaintenanceUpdates.Root(Folders);
         Directory.CreateDirectory(root);
         // The file lock is released by Windows even after an interrupted run. No stale lock heuristics or process kills.
@@ -43,6 +46,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             }.ToHistoryLine(null));
             return 2;
         }
+        carriedOut = true;
         // A finished run empties the lock (below): a name still there is a run whose process ended without recording
         // its outcome (killed, the PC shut down, or an engine before 1.12.14 that skipped a check not yet due).
         string? vanished = null, lockStart = null;
@@ -122,7 +126,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
                     DateTimeOffset.TryParse(nextText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var next) && next > DateTimeOffset.UtcNow + DueSlack &&
                     next <= DateTimeOffset.UtcNow + TimeSpan.FromHours(1) + DueSlack)
                 {
-                    preserve = notDue = true;
+                    preserve = true;
                     result = previous.Value.Text("state") switch { "failed" => 1, "pending" => 2, _ => 0 };
                     services.AppendHistory(new MaintenanceReceipt
                     {
@@ -252,6 +256,7 @@ public sealed partial class Maintainer(MaintenanceServices services)
             catch (IOException) { /* the next run reads a name it then dates against the receipt */ }
             await gate.DisposeAsync().ConfigureAwait(false);
         }
+        carriedOut = bootstrap is null;
         if (bootstrap is not null) return await HandOverAsync(bootstrap, successor!, own, mode, force, lockPath, cancel).ConfigureAwait(false);
         if (statusError is not null) return 1;
         return result ?? state.State switch { "failed" => 1, "pending" => 2, _ => 0 };
