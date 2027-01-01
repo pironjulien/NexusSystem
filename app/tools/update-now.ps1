@@ -1,5 +1,7 @@
 # On the user's PC, right after a stable release: the maintenance engine of the "NexusSystem Update" task, run now and
 # forced past its hourly check, then its receipt. The exit code is the engine's: 0 done, 2 pending, 1 failed.
+# Then each product's service at work says its own version: an installed file proves nothing of it (2027-01-01: relay 1.25.6
+# still at work, two updates after). One that still runs another version a minute later is named, and 0 becomes 2.
 #   pwsh app/tools/update-now.ps1
 # A maintenance run already at work is waited for first: the engine refuses to start during another run.
 # The engine is started through WMI, never as a child: a child of a packaged app (Claude from the Store) inherits its
@@ -48,5 +50,21 @@ if (-not $own) {
     exit $(if ($code) { $code } else { 1 })
 }
 foreach ($product in $run.products) { "$($product.key): $($product.state), installed $($product.installedVersion), published $($product.publishedVersion). $($product.message)" }
+$until = [datetime]::UtcNow.AddSeconds($(if ($env:NEXUS_UPDATE_WAIT) { [int]$env:NEXUS_UPDATE_WAIT } else { 60 }))
+foreach ($product in $run.products) {
+    $spec = Join-Path $env:USERPROFILE ".nexus\daemons\specs\nexus-$($product.key).json"
+    if (-not $product.installedVersion -or -not (Test-Path -LiteralPath $spec)) { continue }
+    $port = (Get-Content -Raw -LiteralPath $spec | ConvertFrom-Json).port
+    while ($true) {
+        $working = try { (Invoke-RestMethod "http://127.0.0.1:$port/health" -TimeoutSec 3).version } catch { $null }
+        if ($working -eq $product.installedVersion -or [datetime]::UtcNow -ge $until) { break }
+        Start-Sleep -Seconds 1
+    }
+    if ($working -eq $product.installedVersion) { "$($product.key): the service at work answers $working." }
+    else {
+        "$($product.key): the service at work $(if ($working) { "is still $working" } else { 'does not answer' }), installed $($product.installedVersion): not updated yet."
+        if (-not $code) { $code = 2 }
+    }
+}
 "NexusSystem $($run.managerVersion): $($run.state), exit code $code. $($run.message)"
 exit $code

@@ -83,13 +83,36 @@ try {
     }
     Remove-Item -LiteralPath $lock
 
+    # An installed version proves nothing of the service at work: it says its own, and a late one is never a success.
+    $specs = Join-Path $work '.nexus\daemons\specs'
+    $null = New-Item -ItemType Directory -Force $specs
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    Set-Content -LiteralPath (Join-Path $specs 'nexus-relay.json') -Value "{`"port`":$port}"
+    $env:NEXUS_UPDATE_WAIT = '4'
+    Write-Engine 'pending' 0
+    foreach ($case in @('1.2.3', 0, 'the service at work answers 1\.2\.3'), @('1.2.2', 2, 'is still 1\.2\.2, installed 1\.2\.3'), @('', 2, 'does not answer')) {
+        $version = $case[0]
+        $server = if ($version) {
+            Start-ThreadJob {
+                $web = [Net.HttpListener]::new(); $web.Prefixes.Add("http://127.0.0.1:$using:port/"); $web.Start()
+                try { while ($true) { $next = $web.GetContextAsync(); while (-not $next.Wait(200)) { }; $bytes = [Text.Encoding]::UTF8.GetBytes("{`"version`":`"$using:version`"}"); $next.Result.Response.ContentType = 'application/json'; $next.Result.Response.Close($bytes, $false) } } finally { $web.Close() }
+            }
+        }
+        try {
+            Set-Content -LiteralPath $receipt -Value '{"state":"success","products":[]}'
+            $output = & $tool 6>&1 | Out-String
+        } finally { if ($server) { $server | Remove-Job -Force } }
+        Assert-Update ($LASTEXITCODE -eq $case[1] -and $output -match $case[2]) "The service at work was not reported ('$($case[0])', exit code $LASTEXITCODE):`n$output"
+    }
+    Remove-Item -LiteralPath (Join-Path $specs 'nexus-relay.json')
+
     # No receipt is never a success.
     Write-Engine '' 0
     $output = & $tool 6>&1 | Out-String
     Assert-Update ($LASTEXITCODE -eq 1) "An engine that left no receipt was reported as done:`n$output"
 } finally {
     $env:USERPROFILE = $userProfile
-    $env:NEXUS_UPDATE_PROBE = $null
+    $env:NEXUS_UPDATE_PROBE = $env:NEXUS_UPDATE_WAIT = $null
     foreach ($run in $runs) { if (-not $run.HasExited) { $run.Kill(); $run.WaitForExit() } }
     Remove-Item -LiteralPath $work -Recurse -Force
 }
