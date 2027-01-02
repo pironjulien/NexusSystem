@@ -153,8 +153,9 @@ NexusAGYmail et NexusInDesign, retirés un mois plus tôt. Regarder chaque image
   avec les médaillons de `NexusCommunication/icones/svg`. Le visuel 16:9 prend ceux de `svg/hd/*-round.svg`, sans
   lettrage : Microsoft y interdit tout texte, nom du produit compris. Sur le « Poster art », le texte reste au-dessus du
   tiers bas, que le Store peut recouvrir.
-- Vidéo (« Trailer ») : `nexussystem-2027-launch.mp4` de NexusCommunication, 1920 × 1080, choisie pour le haut de la fiche
-  (le visuel 16:9 est alors obligatoire) ; vignette PNG 1920 × 1080 tirée de la vidéo.
+- Vidéo (« Trailer ») : `nexussystem-tour-2027-launch.mp4` (une minute) de NexusCommunication, 1920 × 1080, choisie pour le haut de la fiche
+  (le visuel 16:9 est alors obligatoire) ; vignette PNG 1920 × 1080 : la
+  première image de `nexussystem-tour-2027-x.mp4`. Un changement de vidéo se fait dans les deux langues, sans nouveau paquet.
 
 ## Notes pour la certification (anglais, champ « Notes for certification »)
 NexusSystem is a WinUI 3 desktop app (Windows App SDK, full trust). It is a catalog of the Nexus products (separate
