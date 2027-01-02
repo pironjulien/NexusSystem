@@ -43,6 +43,10 @@ without the user's explicit approval.
 - Plugin changes live in the product's `plugin/` folder, the single source for the three AI apps:
   `.claude-plugin/` and `.mcp.json` (Claude Code), `.codex-plugin/` and `.codex-mcp.json` (Codex), Antigravity's
   manifest and guide (shipped with the engine and installed by its installer).
+- A plugin never changes how the AI app itself behaves. In Claude Code, a `PreToolUse` matcher is a list of exact tool names
+  separated by `|`: without a matcher, or with any other sign (`^`, `.*`, `(`), the Claude app takes the hook for one that may
+  cover every tool and asks before each session Claude opens, even in Bypass permissions (found on 2027-01-02, four plugins; a test in
+  each repository holds it). Check with a new session: no `Emitted tool permission request` in the app's `main.log`.
 - Raise the version in every file the release check lists (patch for fixes) and add the `CHANGELOG.md` section
   (Keep a Changelog, English). Commit precise files with an English message.
 - Dependencies (packages and pinned actions) are updated by hand, never by merging a Dependabot pull request, and never

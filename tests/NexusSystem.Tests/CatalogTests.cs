@@ -287,6 +287,25 @@ public class CatalogTests
     }
 
     [Fact]
+    public void NoClaudePluginMakesTheAppAskBeforeOpeningASession()
+    {
+        // In Bypass permissions, the Claude app opens the session asked for without a card only when no PreToolUse hook could
+        // cover that tool; no matcher, or any sign beyond these, counts as covering every tool (2027-01-02, four plugins).
+        foreach (var name in Plugins)
+        {
+            var folder = Folder(ClaudeCatalog, name);
+            var hooks = Json(folder, ".claude-plugin/plugin.json")["hooks"] as JsonObject;
+            if (hooks is null && File.Exists(Path.Combine(folder, "hooks", "hooks.json"))) hooks = Json(folder, "hooks/hooks.json")["hooks"] as JsonObject;
+            foreach (var group in hooks?["PreToolUse"]?.AsArray() ?? [])
+            {
+                var matcher = (string?)group!["matcher"] ?? "";
+                Assert.True(Regex.IsMatch(matcher, "^[a-zA-Z0-9_|, -]+$"), $"{name}: PreToolUse matcher is not a list of exact names: '{matcher}'");
+                Assert.DoesNotContain("mcp__ccd_session__start_session", matcher);
+            }
+        }
+    }
+
+    [Fact]
     public void ClaudeRelayHooksUseTheStableEngine()
     {
         // Claude Code runs hooks with bash: the engine NexusRelay's installer keeps at ~/.nexus/nexus-relay/bin. The
@@ -295,7 +314,8 @@ public class CatalogTests
         var expected = new Dictionary<string, (string? Matcher, string Arguments)>
         {
             // NexusRelay 1.24.0: the same hook also notes which conversation calls any relay tool, so an answer returns to it.
-            ["PreToolUse"] = ("^(Edit|Write|MultiEdit|NotebookEdit|mcp__(plugin_nexus-relay_)?nexus-relay__[a-z_]+)$", "--edit-guard claude"),
+            // 1.26.1: exact names, held against the real tools by NexusRelay's own test.
+            ["PreToolUse"] = ((string?)events["PreToolUse"]![0]!["matcher"], "--edit-guard claude"),
             ["PostToolUse"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["PostToolUseFailure"] = ("Edit|Write|MultiEdit|NotebookEdit", "--edit-guard claude --finish-tool"),
             ["Stop"] = (null, "--edit-guard claude --finish-session"),
